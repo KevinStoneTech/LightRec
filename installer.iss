@@ -3,7 +3,7 @@
 ; =====================================================================
 
 #ifndef MyAppVersion
-  #define MyAppVersion "2.0.0"
+  #define MyAppVersion "2.1.0"
 #endif
 
 #ifndef RequireNet48
@@ -15,7 +15,6 @@
 #define MyAppExeName "LightRec.exe"
 
 [Setup]
-; Identificador unico para permitir atualizacoes sem duplicar no Painel de Controle
 AppId={{7B4E2A91-4F8C-4D3E-9A12-8C5F1E2B9D40}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
@@ -26,30 +25,24 @@ DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 AllowNoIcons=yes
 
-; Permite escolher entre instalar para todos os usuarios (Admin) ou apenas usuario atual
 PrivilegesRequired=admin
 PrivilegesRequiredOverridesAllowed=dialog
 
-; Compatibilidade Windows 10/11 64 bits
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
 
-; Saida e compressao maxima (reduz drasticamente o tamanho do ffmpeg.exe)
 OutputDir=setup_out
 OutputBaseFilename=LightRec_Setup_v{#MyAppVersion}
 Compression=lzma2/ultra64
 SolidCompression=yes
 LZMAUseSeparateProcess=yes
 
-; Aparencia e comportamento padrao Windows
 WizardStyle=modern
+SetupIconFile=app.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 CloseApplications=yes
 RestartApplications=no
-
-; Descomente a linha abaixo quando adicionar um icone app.ico na raiz do projeto:
-; SetupIconFile=app.ico
 
 [Languages]
 Name: "brazilianportuguese"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
@@ -80,7 +73,6 @@ begin
   Result := False;
   if RegQueryDWordValue(HKLM, 'SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full', 'Release', ReleaseVersion) then
   begin
-    { 528040 corresponde ao .NET Framework 4.8 no Windows 10/11 }
     Result := (ReleaseVersion >= 528040);
   end;
 end;

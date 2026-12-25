@@ -3,13 +3,16 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using Drawing = System.Drawing;
 using WinForms = System.Windows.Forms;
 
 namespace LightRec;
@@ -34,8 +37,10 @@ public partial class MainWindow : Window
 
     private RegionFrameWindow _regionFrame;
     private RecordingToolbarWindow _recordingToolbar;
+    private MouseEffectsOverlayWindow _mouseOverlay;
 
     private WinForms.NotifyIcon _trayIcon;
+    private Drawing.Icon _appTrayIcon;
     private HwndSource _hwndSource;
     private IntPtr _windowHandle;
     private bool _isProcessing;
@@ -66,6 +71,30 @@ public partial class MainWindow : Window
         SetupTrayIcon();
 
         SourceInitialized += MainWindow_SourceInitialized;
+    }
+
+    private Drawing.Icon LoadApplicationIcon()
+    {
+        try
+        {
+            string exePath = Assembly.GetExecutingAssembly().Location;
+            if (!string.IsNullOrEmpty(exePath) && File.Exists(exePath))
+            {
+                var extracted = Drawing.Icon.ExtractAssociatedIcon(exePath);
+                if (extracted != null) return extracted;
+            }
+        }
+        catch { }
+
+        try
+        {
+            var res = Application.GetResourceStream(new Uri("pack://application:,,,/app.ico"));
+            if (res?.Stream != null)
+                return new Drawing.Icon(res.Stream);
+        }
+        catch { }
+
+        return Drawing.SystemIcons.Application;
     }
 
     private void LoadDevicesAndMonitors()
@@ -149,10 +178,12 @@ public partial class MainWindow : Window
         menu.Items.Add("Abrir Pasta de Saída", null, (_, _) => OpenFolder(_settings.OutputDirectory));
         menu.Items.Add("Sair", null, (_, _) => Dispatcher.Invoke(() => { _forceExit = true; Close(); }));
 
+        _appTrayIcon = LoadApplicationIcon();
+
         _trayIcon = new WinForms.NotifyIcon
         {
-            Icon = System.Drawing.SystemIcons.Application,
-            Text = "LightRec - Gravador de Tela",
+            Icon = _appTrayIcon,
+            Text = "LightRec - Gravador de Tela e Print",
             Visible = true,
             ContextMenuStrip = menu
         };
@@ -171,7 +202,6 @@ public partial class MainWindow : Window
     {
         if (_captureMode == CaptureMode.FullScreen && _monitors.Count > 1)
         {
-            // Alterna entre Exibição 1, Exibição 2, etc.
             _selectedMonitorIndex = (_selectedMonitorIndex + 1) % _monitors.Count;
             UpdateMonitorCardLabel();
             var m = _monitors[_selectedMonitorIndex];
@@ -224,6 +254,25 @@ public partial class MainWindow : Window
         {
             _regionFrame.Close();
             _regionFrame = null;
+        }
+    }
+
+    private void StartMouseEffectsIfEnabled()
+    {
+        StopMouseEffects();
+        if (_settings.ShowMouseHighlight || _settings.ShowMouseClicks)
+        {
+            _mouseOverlay = new MouseEffectsOverlayWindow(_settings);
+            _mouseOverlay.Show();
+        }
+    }
+
+    private void StopMouseEffects()
+    {
+        if (_mouseOverlay != null)
+        {
+            _mouseOverlay.Close();
+            _mouseOverlay = null;
         }
     }
 
@@ -297,6 +346,8 @@ public partial class MainWindow : Window
                 _timer.Start();
 
                 Hide();
+                StartMouseEffectsIfEnabled();
+
                 int autoMin = _autoStopOptions[_autoStopIndex];
                 _recordingToolbar = new RecordingToolbarWindow(_settings.HideToolbarFromCapture, autoMin > 0 ? autoMin : (int?)null);
                 _recordingToolbar.PauseRequested += () => _ = TogglePauseAsync();
@@ -307,6 +358,7 @@ public partial class MainWindow : Window
             catch (Exception ex)
             {
                 BtnRec.Content = "REC";
+                StopMouseEffects();
                 ShowToast(ex.Message, true);
             }
             finally
@@ -319,6 +371,7 @@ public partial class MainWindow : Window
             _isProcessing = true;
             _timer.Stop();
             _stopwatch.Stop();
+            StopMouseEffects();
             _recordingToolbar?.SetProcessingState();
 
             try
@@ -360,12 +413,14 @@ public partial class MainWindow : Window
             if (!_engine.IsPaused)
             {
                 _stopwatch.Stop();
+                _mouseOverlay?.SetActive(false);
                 await _engine.PauseAsync();
             }
             else
             {
                 _engine.Resume();
                 _stopwatch.Start();
+                _mouseOverlay?.SetActive(true);
             }
             _recordingToolbar?.UpdateTime(_stopwatch.Elapsed, _engine.IsPaused);
         }
@@ -405,30 +460,42 @@ public partial class MainWindow : Window
             CaptureRegion region = selector.SelectedRegion.Value;
             Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
             {
-                try
-                {
-                    string printsDir = Path.Combine(_settings.OutputDirectory, "Prints");
-                    string file = ScreenshotService.CaptureAndSave(region, printsDir);
-                    RefreshRecentFiles();
-                    ShowToast($"Print salvo e copiado (Ctrl+V): {Path.GetFileName(file)}");
-                }
-                catch (Exception ex)
-                {
-                    ShowToast($"Erro no Print: {ex.Message}", true);
-                }
+                ProcessCapturedPrint(region);
             }));
         }
     }
 
     private void CaptureFullScreenPrint()
     {
+        CaptureRegion full = _monitors[_selectedMonitorIndex].PhysicalBounds;
+        ProcessCapturedPrint(full);
+    }
+
+    private void ProcessCapturedPrint(CaptureRegion region)
+    {
         try
         {
             string printsDir = Path.Combine(_settings.OutputDirectory, "Prints");
-            CaptureRegion full = _monitors[_selectedMonitorIndex].PhysicalBounds;
-            string file = ScreenshotService.CaptureAndSave(full, printsDir);
-            RefreshRecentFiles();
-            ShowToast($"Print tela cheia salvo e copiado (Ctrl+V): {Path.GetFileName(file)}");
+
+            if (_settings.OpenPrintEditorAfterCapture && !_engine.IsRecording)
+            {
+                BitmapSource captured = ScreenshotService.CaptureToBitmapSource(region);
+                var editor = new ScreenshotEditorWindow(captured, printsDir);
+                if (editor.ShowDialog() == true)
+                {
+                    RefreshRecentFiles();
+                    if (!string.IsNullOrEmpty(editor.SavedFilePath))
+                        ShowToast($"Print editado salvo e copiado (Ctrl+V): {Path.GetFileName(editor.SavedFilePath)}");
+                    else if (editor.CopiedToClipboard)
+                        ShowToast("Print editado copiado para a Área de Transferência (Ctrl+V).");
+                }
+            }
+            else
+            {
+                string file = ScreenshotService.CaptureAndSave(region, printsDir);
+                RefreshRecentFiles();
+                ShowToast($"Print salvo e copiado (Ctrl+V): {Path.GetFileName(file)}");
+            }
         }
         catch (Exception ex)
         {
@@ -553,18 +620,37 @@ public partial class MainWindow : Window
 
     private void Window_Closing(object sender, System.ComponentModel.CancelEventArgs e)
     {
-        if (_engine.IsRecording)
+        string confirmMessage = _engine.IsRecording
+            ? "Existe uma gravação em andamento. Deseja realmente encerrar a aplicação?"
+            : "Encerrar aplicação?";
+
+        MessageBoxImage icon = _engine.IsRecording ? MessageBoxImage.Warning : MessageBoxImage.Question;
+
+        MessageBoxResult answer = IsVisible
+            ? MessageBox.Show(this, confirmMessage, "LightRec", MessageBoxButton.YesNo, icon, MessageBoxResult.No)
+            : MessageBox.Show(confirmMessage, "LightRec", MessageBoxButton.YesNo, icon, MessageBoxResult.No);
+
+        if (answer != MessageBoxResult.Yes)
         {
-            var r = MessageBox.Show("Existe uma gravação em andamento. Deseja realmente sair?", "LightRec", MessageBoxButton.YesNo, MessageBoxImage.Warning);
-            if (r != MessageBoxResult.Yes)
-            {
-                e.Cancel = true;
-                return;
-            }
+            _forceExit = false;
+            e.Cancel = true;
+            return;
         }
 
+        _timer.Stop();
+        _toastTimer.Stop();
+        _stopwatch.Stop();
+
+        StopMouseEffects();
         HideRegionFrame();
         _recordingToolbar?.Close();
+        _recordingToolbar = null;
+
+        if (_hwndSource != null)
+        {
+            _hwndSource.RemoveHook(WndProc);
+            _hwndSource = null;
+        }
 
         if (_windowHandle != IntPtr.Zero)
         {
@@ -572,6 +658,7 @@ public partial class MainWindow : Window
             NativeMethods.UnregisterHotKey(_windowHandle, HOTKEY_PAUSE);
             NativeMethods.UnregisterHotKey(_windowHandle, HOTKEY_PRINT_REGION);
             NativeMethods.UnregisterHotKey(_windowHandle, HOTKEY_PRINT_FULL);
+            _windowHandle = IntPtr.Zero;
         }
 
         _engine.Dispose();
@@ -580,7 +667,17 @@ public partial class MainWindow : Window
         {
             _trayIcon.Visible = false;
             _trayIcon.Dispose();
+            _trayIcon = null;
         }
+
+        _appTrayIcon?.Dispose();
+        _appTrayIcon = null;
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        base.OnClosed(e);
+        Application.Current?.Shutdown();
     }
 
     private void ShowToast(string message, bool isError = false)

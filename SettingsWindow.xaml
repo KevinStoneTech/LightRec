@@ -2,13 +2,38 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Configurações - LightRec"
-        Width="600" Height="450"
+        Icon="app.ico"
+        Width="620" Height="470"
         WindowStyle="None"
         AllowsTransparency="True"
         Background="Transparent"
         WindowStartupLocation="CenterOwner"
         ResizeMode="NoResize"
         MouseLeftButtonDown="Window_MouseLeftButtonDown">
+
+    <Window.Resources>
+        <Style x:Key="MouseColorDot" TargetType="RadioButton">
+            <Setter Property="Width" Value="24"/>
+            <Setter Property="Height" Value="24"/>
+            <Setter Property="Margin" Value="0,0,6,0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Grid>
+                            <Ellipse x:Name="BorderRing" Stroke="Transparent" StrokeThickness="2"/>
+                            <Ellipse Margin="3" Fill="{TemplateBinding Background}"/>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="BorderRing" Property="Stroke" Value="White"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
 
     <Border Margin="10" Background="{StaticResource BgWindow}" BorderBrush="{StaticResource BorderDefault}" BorderThickness="1" CornerRadius="10">
         <Border.Effect>
@@ -35,78 +60,66 @@
                 </Grid>
             </Border>
 
-            <!-- Corpo com Menu Lateral -->
+            <!-- Corpo -->
             <Grid Grid.Row="1">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="150"/>
+                    <ColumnDefinition Width="152"/>
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
 
                 <Border Grid.Column="0" Background="#1A1C1F" BorderBrush="#2C3037" BorderThickness="0,0,1,0" Padding="6,10">
                     <StackPanel>
-                        <RadioButton x:Name="TabSaida" Content="Saída" IsChecked="True" Checked="TabChanged" Margin="0,2">
+                        <RadioButton x:Name="TabSaida" Content="Saída" IsChecked="True" Checked="TabChanged" Margin="0,2" Foreground="#F2F4F7">
                             <RadioButton.Template>
                                 <ControlTemplate TargetType="RadioButton">
-                                    <Border x:Name="Bd" Background="Transparent" CornerRadius="6" Padding="12,9" Cursor="Hand">
-                                        <ContentPresenter/>
-                                    </Border>
+                                    <Border x:Name="Bd" Background="Transparent" CornerRadius="6" Padding="12,9" Cursor="Hand"><ContentPresenter/></Border>
                                     <ControlTemplate.Triggers>
                                         <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="#25282D"/></Trigger>
                                         <Trigger Property="IsChecked" Value="True"><Setter TargetName="Bd" Property="Background" Value="#2C313A"/></Trigger>
                                     </ControlTemplate.Triggers>
                                 </ControlTemplate>
                             </RadioButton.Template>
-                            <RadioButton.Foreground><SolidColorBrush Color="#F2F4F7"/></RadioButton.Foreground>
                         </RadioButton>
 
-                        <RadioButton x:Name="TabMouse" Content="Mouse" Checked="TabChanged" Margin="0,2">
+                        <RadioButton x:Name="TabMouse" Content="Mouse" Checked="TabChanged" Margin="0,2" Foreground="#F2F4F7">
                             <RadioButton.Template>
                                 <ControlTemplate TargetType="RadioButton">
-                                    <Border x:Name="Bd" Background="Transparent" CornerRadius="6" Padding="12,9" Cursor="Hand">
-                                        <ContentPresenter/>
-                                    </Border>
+                                    <Border x:Name="Bd" Background="Transparent" CornerRadius="6" Padding="12,9" Cursor="Hand"><ContentPresenter/></Border>
                                     <ControlTemplate.Triggers>
                                         <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="#25282D"/></Trigger>
                                         <Trigger Property="IsChecked" Value="True"><Setter TargetName="Bd" Property="Background" Value="#2C313A"/></Trigger>
                                     </ControlTemplate.Triggers>
                                 </ControlTemplate>
                             </RadioButton.Template>
-                            <RadioButton.Foreground><SolidColorBrush Color="#F2F4F7"/></RadioButton.Foreground>
                         </RadioButton>
 
-                        <RadioButton x:Name="TabAtalhos" Content="Teclas de Atalho" Checked="TabChanged" Margin="0,2">
+                        <RadioButton x:Name="TabAtalhos" Content="Teclas de Atalho" Checked="TabChanged" Margin="0,2" Foreground="#F2F4F7">
                             <RadioButton.Template>
                                 <ControlTemplate TargetType="RadioButton">
-                                    <Border x:Name="Bd" Background="Transparent" CornerRadius="6" Padding="12,9" Cursor="Hand">
-                                        <ContentPresenter/>
-                                    </Border>
+                                    <Border x:Name="Bd" Background="Transparent" CornerRadius="6" Padding="12,9" Cursor="Hand"><ContentPresenter/></Border>
                                     <ControlTemplate.Triggers>
                                         <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="#25282D"/></Trigger>
                                         <Trigger Property="IsChecked" Value="True"><Setter TargetName="Bd" Property="Background" Value="#2C313A"/></Trigger>
                                     </ControlTemplate.Triggers>
                                 </ControlTemplate>
                             </RadioButton.Template>
-                            <RadioButton.Foreground><SolidColorBrush Color="#F2F4F7"/></RadioButton.Foreground>
                         </RadioButton>
 
-                        <RadioButton x:Name="TabGravacao" Content="Gravação" Checked="TabChanged" Margin="0,2">
+                        <RadioButton x:Name="TabGravacao" Content="Gravação" Checked="TabChanged" Margin="0,2" Foreground="#F2F4F7">
                             <RadioButton.Template>
                                 <ControlTemplate TargetType="RadioButton">
-                                    <Border x:Name="Bd" Background="Transparent" CornerRadius="6" Padding="12,9" Cursor="Hand">
-                                        <ContentPresenter/>
-                                    </Border>
+                                    <Border x:Name="Bd" Background="Transparent" CornerRadius="6" Padding="12,9" Cursor="Hand"><ContentPresenter/></Border>
                                     <ControlTemplate.Triggers>
                                         <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="#25282D"/></Trigger>
                                         <Trigger Property="IsChecked" Value="True"><Setter TargetName="Bd" Property="Background" Value="#2C313A"/></Trigger>
                                     </ControlTemplate.Triggers>
                                 </ControlTemplate>
                             </RadioButton.Template>
-                            <RadioButton.Foreground><SolidColorBrush Color="#F2F4F7"/></RadioButton.Foreground>
                         </RadioButton>
                     </StackPanel>
                 </Border>
 
-                <!-- Painel de Conteúdo -->
+                <!-- Painéis -->
                 <Grid Grid.Column="1" Margin="20,16">
                     <!-- Aba Saída -->
                     <StackPanel x:Name="PanelSaida">
@@ -158,12 +171,67 @@
                         </Grid>
                     </StackPanel>
 
-                    <!-- Aba Mouse -->
+                    <!-- Aba Mouse (estilo ApowerREC) -->
                     <StackPanel x:Name="PanelMouse" Visibility="Collapsed">
-                        <TextBlock Text="Mouse" Foreground="{StaticResource TextPrimary}" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,14"/>
-                        <CheckBox x:Name="ChkShowCursor" Style="{StaticResource DarkCheckBox}" Content="Exibir cursor do mouse durante a gravação" Margin="0,4,0,12"/>
-                        <TextBlock Text="Dica: manter o cursor visível facilita tutoriais e demonstrações de sistemas corporativos sem adicionar peso ao vídeo."
-                                   Foreground="{StaticResource TextSecondary}" FontSize="11.5" TextWrapping="Wrap"/>
+                        <TextBlock Text="Mouse" Foreground="{StaticResource TextPrimary}" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,12"/>
+
+                        <CheckBox x:Name="ChkShowCursor" Style="{StaticResource DarkCheckBox}" Content="Exibir cursor do mouse" Margin="0,2,0,10"/>
+                        <CheckBox x:Name="ChkShowHighlight" Style="{StaticResource DarkCheckBox}" Content="Mostrar área do mouse (destaque ao gravar)" Margin="0,2,0,10"/>
+
+                        <Border Background="#181A1E" BorderBrush="#2D3138" BorderThickness="1" CornerRadius="7" Padding="12,10" Margin="20,0,0,14">
+                            <StackPanel>
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,10">
+                                    <TextBlock Text="Cor" Foreground="{StaticResource TextSecondary}" FontSize="12" Width="70" VerticalAlignment="Center"/>
+                                    <RadioButton x:Name="HlYellow" GroupName="HlColor" Style="{StaticResource MouseColorDot}" Background="#D4AF37" Tag="#D4AF37"/>
+                                    <RadioButton x:Name="HlCyan" GroupName="HlColor" Style="{StaticResource MouseColorDot}" Background="#22C3E6" Tag="#22C3E6"/>
+                                    <RadioButton x:Name="HlRed" GroupName="HlColor" Style="{StaticResource MouseColorDot}" Background="#F04848" Tag="#F04848"/>
+                                    <RadioButton x:Name="HlGreen" GroupName="HlColor" Style="{StaticResource MouseColorDot}" Background="#10B981" Tag="#10B981"/>
+                                    <RadioButton x:Name="HlWhite" GroupName="HlColor" Style="{StaticResource MouseColorDot}" Background="#FFFFFF" Tag="#FFFFFF"/>
+                                </StackPanel>
+
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="70"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="46"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="Tamanho" Foreground="{StaticResource TextSecondary}" FontSize="12" VerticalAlignment="Center"/>
+                                    <Slider x:Name="SldHighlightSize" Grid.Column="1" Minimum="24" Maximum="96" TickFrequency="2" IsSnapToTickEnabled="True"
+                                            VerticalAlignment="Center" ValueChanged="SldHighlightSize_ValueChanged"/>
+                                    <TextBlock x:Name="TxtHighlightSize" Grid.Column="2" Text="50px" Foreground="{StaticResource TextPrimary}"
+                                               FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <CheckBox x:Name="ChkShowClicks" Style="{StaticResource DarkCheckBox}" Content="Gravar cliques do mouse (efeito visual)" Margin="0,0,0,10"/>
+
+                        <Border Background="#181A1E" BorderBrush="#2D3138" BorderThickness="1" CornerRadius="7" Padding="12,10" Margin="20,0,0,0">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+
+                                <StackPanel Grid.Column="0">
+                                    <TextBlock Text="Botão esquerdo" Foreground="{StaticResource TextSecondary}" FontSize="11.5" Margin="0,0,0,6"/>
+                                    <StackPanel Orientation="Horizontal">
+                                        <RadioButton x:Name="LcRed" GroupName="LeftClick" Style="{StaticResource MouseColorDot}" Background="#F04848" Tag="#F04848"/>
+                                        <RadioButton x:Name="LcAmber" GroupName="LeftClick" Style="{StaticResource MouseColorDot}" Background="#F59E0B" Tag="#F59E0B"/>
+                                        <RadioButton x:Name="LcPink" GroupName="LeftClick" Style="{StaticResource MouseColorDot}" Background="#EC4899" Tag="#EC4899"/>
+                                    </StackPanel>
+                                </StackPanel>
+
+                                <StackPanel Grid.Column="1">
+                                    <TextBlock Text="Botão direito" Foreground="{StaticResource TextSecondary}" FontSize="11.5" Margin="0,0,0,6"/>
+                                    <StackPanel Orientation="Horizontal">
+                                        <RadioButton x:Name="RcCyan" GroupName="RightClick" Style="{StaticResource MouseColorDot}" Background="#22C3E6" Tag="#22C3E6"/>
+                                        <RadioButton x:Name="RcBlue" GroupName="RightClick" Style="{StaticResource MouseColorDot}" Background="#3B82F6" Tag="#3B82F6"/>
+                                        <RadioButton x:Name="RcGreen" GroupName="RightClick" Style="{StaticResource MouseColorDot}" Background="#10B981" Tag="#10B981"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
                     </StackPanel>
 
                     <!-- Aba Teclas de Atalho -->
@@ -180,11 +248,11 @@
                                     <TextBlock Text="Ctrl + Shift + P" DockPanel.Dock="Right" HorizontalAlignment="Right" Foreground="{StaticResource AccentCyan}" FontFamily="Consolas" FontWeight="Bold"/>
                                 </DockPanel>
                                 <DockPanel Margin="0,5">
-                                    <TextBlock Text="Print Screen de Região (salva + Ctrl+V)" Foreground="{StaticResource TextPrimary}" FontSize="12"/>
+                                    <TextBlock Text="Print Screen de Região (Editor / Ctrl+V)" Foreground="{StaticResource TextPrimary}" FontSize="12"/>
                                     <TextBlock Text="Ctrl + Shift + S" DockPanel.Dock="Right" HorizontalAlignment="Right" Foreground="{StaticResource AccentCyan}" FontFamily="Consolas" FontWeight="Bold"/>
                                 </DockPanel>
                                 <DockPanel Margin="0,5">
-                                    <TextBlock Text="Print Screen Tela Cheia (salva + Ctrl+V)" Foreground="{StaticResource TextPrimary}" FontSize="12"/>
+                                    <TextBlock Text="Print Screen Tela Cheia (Editor / Ctrl+V)" Foreground="{StaticResource TextPrimary}" FontSize="12"/>
                                     <TextBlock Text="Ctrl + Shift + F" DockPanel.Dock="Right" HorizontalAlignment="Right" Foreground="{StaticResource AccentCyan}" FontFamily="Consolas" FontWeight="Bold"/>
                                 </DockPanel>
                             </StackPanel>
@@ -193,9 +261,10 @@
 
                     <!-- Aba Gravação -->
                     <StackPanel x:Name="PanelGravacao" Visibility="Collapsed">
-                        <TextBlock Text="Preferências de Gravação" Foreground="{StaticResource TextPrimary}" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,14"/>
+                        <TextBlock Text="Preferências de Gravação e Print" Foreground="{StaticResource TextPrimary}" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,14"/>
                         <CheckBox x:Name="ChkHideToolbar" Style="{StaticResource DarkCheckBox}" Content="Ocultar barra flutuante e moldura no vídeo/print" Margin="0,6"/>
                         <CheckBox x:Name="ChkCountdown" Style="{StaticResource DarkCheckBox}" Content="Contagem regressiva (3s) antes de iniciar" Margin="0,6"/>
+                        <CheckBox x:Name="ChkPrintEditor" Style="{StaticResource DarkCheckBox}" Content="Abrir editor de anotações após capturar Print Screen" Margin="0,6"/>
                         <CheckBox x:Name="ChkOpenFolder" Style="{StaticResource DarkCheckBox}" Content="Abrir pasta de destino automaticamente ao finalizar" Margin="0,6"/>
                         <CheckBox x:Name="ChkMinimizeToTray" Style="{StaticResource DarkCheckBox}" Content="Minimizar para a bandeja ao clicar em Fechar (X)" Margin="0,6"/>
                     </StackPanel>

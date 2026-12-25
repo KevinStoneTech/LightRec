@@ -12,10 +12,8 @@ namespace LightRec;
 
 public static class ScreenshotService
 {
-    public static string CaptureAndSave(CaptureRegion region, string outputDirectory)
+    public static BitmapSource CaptureToBitmapSource(CaptureRegion region)
     {
-        Directory.CreateDirectory(outputDirectory);
-
         int w = Math.Max(1, region.Width);
         int h = Math.Max(1, region.Height);
 
@@ -25,16 +23,6 @@ public static class ScreenshotService
             g.CopyFromScreen(region.X, region.Y, 0, 0, new System.Drawing.Size(w, h), CopyPixelOperation.SourceCopy);
         }
 
-        string stamp = DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss", CultureInfo.InvariantCulture);
-        string filePath = Path.Combine(outputDirectory, $"Print_{stamp}.png");
-        bitmap.Save(filePath, ImageFormat.Png);
-
-        CopyToClipboard(bitmap);
-        return filePath;
-    }
-
-    private static void CopyToClipboard(Bitmap bitmap)
-    {
         IntPtr hBitmap = bitmap.GetHbitmap();
         try
         {
@@ -45,12 +33,43 @@ public static class ScreenshotService
                 BitmapSizeOptions.FromEmptyOptions());
 
             source.Freeze();
-            Clipboard.SetImage(source);
+            return source;
         }
         finally
         {
             DeleteObject(hBitmap);
         }
+    }
+
+    public static string SaveBitmapSource(BitmapSource source, string outputDirectory)
+    {
+        Directory.CreateDirectory(outputDirectory);
+
+        string stamp = DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss", CultureInfo.InvariantCulture);
+        string filePath = Path.Combine(outputDirectory, $"Print_{stamp}.png");
+
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(source));
+
+        using (var fs = new FileStream(filePath, FileMode.Create, FileAccess.Write))
+        {
+            encoder.Save(fs);
+        }
+
+        return filePath;
+    }
+
+    public static void CopyBitmapSourceToClipboard(BitmapSource source)
+    {
+        Clipboard.SetImage(source);
+    }
+
+    public static string CaptureAndSave(CaptureRegion region, string outputDirectory)
+    {
+        BitmapSource source = CaptureToBitmapSource(region);
+        string filePath = SaveBitmapSource(source, outputDirectory);
+        CopyBitmapSourceToClipboard(source);
+        return filePath;
     }
 
     [DllImport("gdi32.dll")]

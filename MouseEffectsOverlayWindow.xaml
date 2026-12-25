@@ -1,0 +1,19 @@
+<Window x:Class="LightRec.MouseEffectsOverlayWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        Topmost="True"
+        ShowInTaskbar="False"
+        ShowActivated="False"
+        Focusable="False"
+        IsHitTestVisible="False"
+        ResizeMode="NoResize">
+
+    <Canvas x:Name="EffectsCanvas" IsHitTestVisible="False">
+        <Ellipse x:Name="HighlightCircle"
+                 Visibility="Collapsed"
+                 IsHitTestVisible="False"/>
+    </Canvas>
+</Window>
