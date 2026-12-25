@@ -1,0 +1,46 @@
+<Window x:Class="LightRec.RegionFrameWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        Topmost="True"
+        ShowInTaskbar="False"
+        ResizeMode="NoResize"
+        IsHitTestVisible="False">
+
+    <Grid>
+        <!-- Borda vermelha tracejada -->
+        <Rectangle Stroke="#F04848"
+                   StrokeThickness="1.5"
+                   StrokeDashArray="5 3"
+                   Margin="1"/>
+
+        <!-- Cantoneiras vermelhas espessas (idêntico ao estilo ApowerREC) -->
+        <Border Width="26" Height="26" HorizontalAlignment="Left" VerticalAlignment="Top"
+                BorderBrush="#F04848" BorderThickness="3,3,0,0"/>
+        <Border Width="26" Height="26" HorizontalAlignment="Right" VerticalAlignment="Top"
+                BorderBrush="#F04848" BorderThickness="0,3,3,0"/>
+        <Border Width="26" Height="26" HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                BorderBrush="#F04848" BorderThickness="3,0,0,3"/>
+        <Border Width="26" Height="26" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                BorderBrush="#F04848" BorderThickness="0,0,3,3"/>
+
+        <!-- Badge de Dimensão no canto superior direito -->
+        <Border HorizontalAlignment="Right"
+                VerticalAlignment="Top"
+                Margin="0,8,10,0"
+                Background="#DD1F2124"
+                BorderBrush="#3A3E46"
+                BorderThickness="1"
+                CornerRadius="4"
+                Padding="8,3">
+            <TextBlock x:Name="SizeBadgeText"
+                       Text="1280 × 720"
+                       Foreground="#E5E7EB"
+                       FontFamily="Segoe UI"
+                       FontSize="11.5"
+                       FontWeight="Medium"/>
+        </Border>
+    </Grid>
+</Window>

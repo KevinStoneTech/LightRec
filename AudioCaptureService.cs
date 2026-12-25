@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.IO;
 using NAudio.CoreAudioApi;
 using NAudio.Wave;
@@ -6,44 +8,86 @@ namespace LightRec;
 
 public sealed class AudioCaptureService : IDisposable
 {
-    private WasapiLoopbackCapture? _systemCapture;
-    private WaveFileWriter? _systemWriter;
-    private WasapiOut? _silenceKeepAlive;
+    private WasapiLoopbackCapture _systemCapture;
+    private WaveFileWriter _systemWriter;
+    private WasapiOut _silenceKeepAlive;
 
-    private WaveInEvent? _micCapture;
-    private WaveFileWriter? _micWriter;
+    private IWaveIn _micCapture;
+    private WaveFileWriter _micWriter;
 
-    private readonly object _syncLock = new();
+    private readonly object _syncLock = new object();
 
-    public string? CurrentSystemWavPath { get; private set; }
-    public string? CurrentMicWavPath { get; private set; }
+    public string CurrentSystemWavPath { get; private set; }
+    public string CurrentMicWavPath { get; private set; }
 
-    public void StartSegment(AudioSourceMode mode, string tempDirectory, int segmentIndex)
+    public static List<AudioDeviceItem> GetPlaybackDevices()
+    {
+        var list = new List<AudioDeviceItem>
+        {
+            new AudioDeviceItem { Id = string.Empty, Name = "Padrão - Alto-falantes" }
+        };
+
+        try
+        {
+            using var enumerator = new MMDeviceEnumerator();
+            foreach (var dev in enumerator.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active))
+            {
+                list.Add(new AudioDeviceItem { Id = dev.ID, Name = dev.FriendlyName });
+            }
+        }
+        catch { }
+
+        return list;
+    }
+
+    public static List<AudioDeviceItem> GetCaptureDevices()
+    {
+        var list = new List<AudioDeviceItem>
+        {
+            new AudioDeviceItem { Id = string.Empty, Name = "Padrão - Microfone" }
+        };
+
+        try
+        {
+            using var enumerator = new MMDeviceEnumerator();
+            foreach (var dev in enumerator.EnumerateAudioEndPoints(DataFlow.Capture, DeviceState.Active))
+            {
+                list.Add(new AudioDeviceItem { Id = dev.ID, Name = dev.FriendlyName });
+            }
+        }
+        catch { }
+
+        return list;
+    }
+
+    public void StartSegment(bool recordSystem, string systemDeviceId, bool recordMic, string micDeviceId, string tempDirectory, int segmentIndex)
     {
         StopSegment();
 
-        if (mode == AudioSourceMode.None)
-            return;
-
-        if (mode is AudioSourceMode.SystemOnly or AudioSourceMode.SystemAndMic)
+        if (recordSystem)
         {
-            StartSystemLoopback(Path.Combine(tempDirectory, $"sys_{segmentIndex}.wav"));
+            StartSystemLoopback(systemDeviceId, Path.Combine(tempDirectory, $"sys_{segmentIndex}.wav"));
         }
 
-        if (mode is AudioSourceMode.MicOnly or AudioSourceMode.SystemAndMic)
+        if (recordMic)
         {
-            StartMicrophone(Path.Combine(tempDirectory, $"mic_{segmentIndex}.wav"));
+            StartMicrophone(micDeviceId, Path.Combine(tempDirectory, $"mic_{segmentIndex}.wav"));
         }
     }
 
-    private void StartSystemLoopback(string outputPath)
+    private void StartSystemLoopback(string deviceId, string outputPath)
     {
         try
         {
-            // Mantém o clock do WASAPI ativo mesmo quando não há áudio tocando no Windows
+            using var enumerator = new MMDeviceEnumerator();
+            MMDevice device = !string.IsNullOrEmpty(deviceId)
+                ? enumerator.GetDevice(deviceId)
+                : enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
+
+            // Mantém fluxo contínuo de clock para o WASAPI não pausar em momentos de silêncio
             try
             {
-                _silenceKeepAlive = new WasapiOut(AudioClientShareMode.Shared, 100);
+                _silenceKeepAlive = new WasapiOut(device, AudioClientShareMode.Shared, false, 100);
                 _silenceKeepAlive.Init(new SilenceProvider(new WaveFormat(48000, 16, 2)));
                 _silenceKeepAlive.Play();
             }
@@ -53,7 +97,7 @@ public sealed class AudioCaptureService : IDisposable
                 _silenceKeepAlive = null;
             }
 
-            _systemCapture = new WasapiLoopbackCapture();
+            _systemCapture = new WasapiLoopbackCapture(device);
             _systemWriter = new WaveFileWriter(outputPath, _systemCapture.WaveFormat);
             CurrentSystemWavPath = outputPath;
 
@@ -62,9 +106,7 @@ public sealed class AudioCaptureService : IDisposable
                 lock (_syncLock)
                 {
                     if (_systemWriter != null && e.BytesRecorded > 0)
-                    {
                         _systemWriter.Write(e.Buffer, 0, e.BytesRecorded);
-                    }
                 }
             };
 
@@ -76,19 +118,16 @@ public sealed class AudioCaptureService : IDisposable
         }
     }
 
-    private void StartMicrophone(string outputPath)
+    private void StartMicrophone(string deviceId, string outputPath)
     {
         try
         {
-            if (WaveInEvent.DeviceCount == 0)
-                return;
+            using var enumerator = new MMDeviceEnumerator();
+            MMDevice device = !string.IsNullOrEmpty(deviceId)
+                ? enumerator.GetDevice(deviceId)
+                : enumerator.GetDefaultAudioEndpoint(DataFlow.Capture, Role.Communications);
 
-            _micCapture = new WaveInEvent
-            {
-                WaveFormat = new WaveFormat(48000, 16, 1),
-                BufferMilliseconds = 50
-            };
-
+            _micCapture = new WasapiCapture(device);
             _micWriter = new WaveFileWriter(outputPath, _micCapture.WaveFormat);
             CurrentMicWavPath = outputPath;
 
@@ -97,9 +136,7 @@ public sealed class AudioCaptureService : IDisposable
                 lock (_syncLock)
                 {
                     if (_micWriter != null && e.BytesRecorded > 0)
-                    {
                         _micWriter.Write(e.Buffer, 0, e.BytesRecorded);
-                    }
                 }
             };
 
@@ -108,13 +145,47 @@ public sealed class AudioCaptureService : IDisposable
         catch
         {
             CleanupMic();
+            TryStartFallbackMic(outputPath);
         }
     }
 
-    public (string? SystemWav, string? MicWav) StopSegment()
+    private void TryStartFallbackMic(string outputPath)
     {
-        string? sysPath = CurrentSystemWavPath;
-        string? micPath = CurrentMicWavPath;
+        try
+        {
+            if (WaveInEvent.DeviceCount == 0) return;
+
+            var fallback = new WaveInEvent
+            {
+                WaveFormat = new WaveFormat(48000, 16, 1),
+                BufferMilliseconds = 50
+            };
+
+            _micCapture = fallback;
+            _micWriter = new WaveFileWriter(outputPath, fallback.WaveFormat);
+            CurrentMicWavPath = outputPath;
+
+            fallback.DataAvailable += (_, e) =>
+            {
+                lock (_syncLock)
+                {
+                    if (_micWriter != null && e.BytesRecorded > 0)
+                        _micWriter.Write(e.Buffer, 0, e.BytesRecorded);
+                }
+            };
+
+            fallback.StartRecording();
+        }
+        catch
+        {
+            CleanupMic();
+        }
+    }
+
+    public (string SystemWav, string MicWav) StopSegment()
+    {
+        string sysPath = CurrentSystemWavPath;
+        string micPath = CurrentMicWavPath;
 
         CleanupSystem();
         CleanupMic();
@@ -125,12 +196,9 @@ public sealed class AudioCaptureService : IDisposable
         return (sysPath, micPath);
     }
 
-    private static bool IsValidWav(string? path)
+    private static bool IsValidWav(string path)
     {
-        if (string.IsNullOrEmpty(path) || !File.Exists(path))
-            return false;
-
-        return new FileInfo(path).Length > 64;
+        return !string.IsNullOrEmpty(path) && File.Exists(path) && new FileInfo(path).Length > 64;
     }
 
     private void CleanupSystem()

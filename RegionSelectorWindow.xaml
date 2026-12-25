@@ -14,48 +14,44 @@
         MouseLeftButtonUp="Window_MouseLeftButtonUp">
 
     <Grid x:Name="RootGrid">
-        <!-- Máscara escura com recorte transparente na área selecionada -->
-        <Path x:Name="DimOverlay" Fill="#99090D16" IsHitTestVisible="False"/>
+        <Path x:Name="DimOverlay" Fill="#990A0C0F" IsHitTestVisible="False"/>
 
-        <!-- Canvas para borda e badge de dimensões -->
         <Canvas x:Name="SelectionCanvas" IsHitTestVisible="False">
             <Rectangle x:Name="SelectionBorder"
-                       Stroke="#3B82F6"
+                       Stroke="#F04848"
                        StrokeThickness="2"
-                       StrokeDashArray="4 2"
+                       StrokeDashArray="5 3"
                        Visibility="Collapsed"/>
 
             <Border x:Name="DimensionBadge"
-                    Background="#E6111622"
-                    BorderBrush="#3B82F6"
+                    Background="#E61F2124"
+                    BorderBrush="#F04848"
                     BorderThickness="1"
-                    CornerRadius="6"
+                    CornerRadius="5"
                     Padding="8,4"
                     Visibility="Collapsed">
                 <TextBlock x:Name="DimensionText"
-                           Foreground="#F1F5F9"
+                           Foreground="#F2F4F7"
                            FontFamily="Segoe UI"
                            FontSize="12"
                            FontWeight="SemiBold"/>
             </Border>
         </Canvas>
 
-        <!-- Instrução superior -->
         <Border HorizontalAlignment="Center"
                 VerticalAlignment="Top"
                 Margin="0,28,0,0"
-                Background="#E6111622"
-                BorderBrush="#2B364E"
+                Background="#EE1F2124"
+                BorderBrush="#373B42"
                 BorderThickness="1"
-                CornerRadius="10"
+                CornerRadius="8"
                 Padding="16,9"
                 IsHitTestVisible="False">
             <TextBlock x:Name="HintText"
-                       Text="Clique e arraste para selecionar a área desejada  •  Pressione ESC para cancelar"
-                       Foreground="#F1F5F9"
+                       Text="Clique e arraste para selecionar a área  •  ESC para cancelar"
+                       Foreground="#F2F4F7"
                        FontFamily="Segoe UI"
-                       FontSize="13"
-                       FontWeight="Medium"/>
+                       FontSize="13"/>
         </Border>
     </Grid>
 </Window>

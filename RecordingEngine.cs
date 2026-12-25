@@ -1,46 +1,55 @@
+using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Text;
+using System.Threading.Tasks;
 
 namespace LightRec;
 
 public sealed class RecordingEngine : IDisposable
 {
-    private sealed record SegmentInfo(string VideoPath, string? SystemWavPath, string? MicWavPath);
+    private sealed class SegmentInfo
+    {
+        public string VideoPath { get; set; }
+        public string SystemWavPath { get; set; }
+        public string MicWavPath { get; set; }
+    }
 
-    private readonly AudioCaptureService _audioService = new();
-    private readonly List<SegmentInfo> _segments = new();
+    private readonly AudioCaptureService _audioService = new AudioCaptureService();
+    private readonly List<SegmentInfo> _segments = new List<SegmentInfo>();
 
-    private Process? _ffmpegProcess;
-    private RecordingOptions? _currentOptions;
-    private string? _sessionTempDir;
-    private string? _currentVideoSegmentPath;
+    private Process _ffmpegProcess;
+    private RecordingOptions _currentOptions;
+    private string _sessionTempDir;
+    private string _currentVideoSegmentPath;
     private int _segmentIndex;
 
     public bool IsRecording { get; private set; }
     public bool IsPaused { get; private set; }
 
-    public static string? ResolveFfmpegPath()
+    public static string ResolveFfmpegPath()
     {
         string baseDir = AppContext.BaseDirectory;
         string[] candidates =
         {
             Path.Combine(baseDir, "ffmpeg.exe"),
             Path.Combine(baseDir, "tools", "ffmpeg.exe"),
-            Path.Combine(Environment.CurrentDirectory, "ffmpeg.exe")
+            Path.Combine(Environment.CurrentDirectory, "ffmpeg.exe"),
+            Path.Combine(Environment.CurrentDirectory, "tools", "ffmpeg.exe")
         };
 
-        foreach (string candidate in candidates)
+        foreach (string c in candidates)
         {
-            if (File.Exists(candidate))
-                return candidate;
+            if (File.Exists(c))
+                return c;
         }
 
-        string? pathEnv = Environment.GetEnvironmentVariable("PATH");
+        string pathEnv = Environment.GetEnvironmentVariable("PATH");
         if (!string.IsNullOrEmpty(pathEnv))
         {
-            foreach (string dir in pathEnv.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+            foreach (string dir in pathEnv.Split(new[] { Path.PathSeparator }, StringSplitOptions.RemoveEmptyEntries))
             {
                 string full = Path.Combine(dir.Trim(), "ffmpeg.exe");
                 if (File.Exists(full))
@@ -54,13 +63,13 @@ public sealed class RecordingEngine : IDisposable
     public void Start(RecordingOptions options)
     {
         if (IsRecording)
-            throw new InvalidOperationException("Já existe uma gravação em andamento.");
+            throw new InvalidOperationException("Já existe uma gravação ativa.");
 
-        string? ffmpegPath = ResolveFfmpegPath();
+        string ffmpegPath = ResolveFfmpegPath();
         if (ffmpegPath == null)
         {
             throw new FileNotFoundException(
-                "ffmpeg.exe não encontrado. Execute o script setup_ffmpeg.ps1 ou coloque ffmpeg.exe na mesma pasta do LightRec.exe.");
+                "ffmpeg.exe não encontrado. Execute setup_ffmpeg.ps1 ou copie ffmpeg.exe para a pasta do LightRec.");
         }
 
         Directory.CreateDirectory(options.OutputDirectory);
@@ -69,7 +78,7 @@ public sealed class RecordingEngine : IDisposable
         _segments.Clear();
         _segmentIndex = 0;
 
-        _sessionTempDir = Path.Combine(Path.GetTempPath(), "LightRec_Sessions", Guid.NewGuid().ToString("N"));
+        _sessionTempDir = Path.Combine(Path.GetTempPath(), "LightRec_Tmp", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(_sessionTempDir);
 
         StartNewSegment(ffmpegPath);
@@ -80,21 +89,15 @@ public sealed class RecordingEngine : IDisposable
 
     public async Task PauseAsync()
     {
-        if (!IsRecording || IsPaused)
-            return;
-
+        if (!IsRecording || IsPaused) return;
         await StopCurrentSegmentAsync();
         IsPaused = true;
     }
 
     public void Resume()
     {
-        if (!IsRecording || !IsPaused || _currentOptions == null)
-            return;
-
-        string ffmpegPath = ResolveFfmpegPath()
-            ?? throw new FileNotFoundException("ffmpeg.exe não encontrado.");
-
+        if (!IsRecording || !IsPaused || _currentOptions == null) return;
+        string ffmpegPath = ResolveFfmpegPath() ?? throw new FileNotFoundException("ffmpeg.exe não encontrado.");
         StartNewSegment(ffmpegPath);
         IsPaused = false;
     }
@@ -105,19 +108,15 @@ public sealed class RecordingEngine : IDisposable
             throw new InvalidOperationException("Nenhuma gravação ativa.");
 
         if (!IsPaused)
-        {
             await StopCurrentSegmentAsync();
-        }
 
         IsRecording = false;
         IsPaused = false;
 
-        string ffmpegPath = ResolveFfmpegPath()
-            ?? throw new FileNotFoundException("ffmpeg.exe não encontrado.");
-
-        string timestamp = DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss", CultureInfo.InvariantCulture);
-        string codecTag = _currentOptions.Profile == CompressionProfile.H265UltraCompact ? "HEVC" : "MP4";
-        string finalPath = Path.Combine(_currentOptions.OutputDirectory, $"Gravacao_{timestamp}_{codecTag}.mp4");
+        string ffmpegPath = ResolveFfmpegPath() ?? throw new FileNotFoundException("ffmpeg.exe não encontrado.");
+        string stamp = DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss", CultureInfo.InvariantCulture);
+        string tag = _currentOptions.Profile == CompressionProfile.H265UltraCompact ? "HEVC" : "MP4";
+        string finalPath = Path.Combine(_currentOptions.OutputDirectory, $"Gravacao_{stamp}_{tag}.mp4");
 
         try
         {
@@ -131,22 +130,25 @@ public sealed class RecordingEngine : IDisposable
         }
 
         long sizeBytes = File.Exists(finalPath) ? new FileInfo(finalPath).Length : 0;
-        return new RecordingResult(finalPath, sizeBytes, recordedDuration);
+        return new RecordingResult
+        {
+            FilePath = finalPath,
+            SizeBytes = sizeBytes,
+            Duration = recordedDuration
+        };
     }
 
     private void StartNewSegment(string ffmpegPath)
     {
-        if (_currentOptions == null || _sessionTempDir == null)
-            return;
-
         _currentVideoSegmentPath = Path.Combine(_sessionTempDir, $"vid_{_segmentIndex}.mp4");
 
-        CaptureRegion region = _currentOptions.Mode == CaptureMode.Region && _currentOptions.Region is { IsValid: true } r
-            ? r.EnsureEvenDimensions()
-            : NativeMethods.GetPrimaryScreenPhysicalRegion();
+        CaptureRegion region = _currentOptions.TargetRegion.IsValid
+            ? _currentOptions.TargetRegion.EnsureEvenDimensions()
+            : NativeMethods.GetMonitors()[0].PhysicalBounds;
 
-        int fps = Math.Clamp(_currentOptions.Fps, 10, 60);
-        int gop = fps * 4; // Keyframe a cada 4s: ótima compressão para telas corporativas
+        int fps = Math.Max(10, Math.Min(60, _currentOptions.Fps));
+        int gop = fps * 4;
+        int drawMouse = _currentOptions.ShowCursor ? 1 : 0;
 
         string codecArgs = _currentOptions.Profile switch
         {
@@ -154,14 +156,13 @@ public sealed class RecordingEngine : IDisposable
                 $"-c:v libx265 -preset fast -crf 28 -tag:v hvc1 -pix_fmt yuv420p -g {gop} -x265-params log-level=error",
             CompressionProfile.H264HighQuality =>
                 $"-c:v libx264 -preset fast -crf 19 -pix_fmt yuv420p -g {gop}",
-            _ => // H264Balanced
+            _ =>
                 $"-c:v libx264 -preset fast -crf 24 -pix_fmt yuv420p -g {gop}"
         };
 
-        // gdigrab funciona em qualquer Windows 10/11 (mesmo sem GPU dedicada ou via RDP)
         string args =
             $"-y -hide_banner -loglevel error " +
-            $"-f gdigrab -framerate {fps} -draw_mouse 1 " +
+            $"-f gdigrab -framerate {fps} -draw_mouse {drawMouse} " +
             $"-offset_x {region.X} -offset_y {region.Y} -video_size {region.Width}x{region.Height} " +
             $"-i desktop " +
             $"-vf \"pad=ceil(iw/2)*2:ceil(ih/2)*2\" " +
@@ -179,10 +180,16 @@ public sealed class RecordingEngine : IDisposable
         };
 
         _ffmpegProcess = Process.Start(psi)
-            ?? throw new InvalidOperationException("Não foi possível iniciar o processo FFmpeg.");
+            ?? throw new InvalidOperationException("Não foi possível iniciar o FFmpeg.");
 
-        // Inicia o áudio sincronizado com o segmento de vídeo
-        _audioService.StartSegment(_currentOptions.AudioMode, _sessionTempDir, _segmentIndex);
+        _audioService.StartSegment(
+            _currentOptions.RecordSystemAudio,
+            _currentOptions.SystemDeviceId,
+            _currentOptions.RecordMicrophone,
+            _currentOptions.MicrophoneDeviceId,
+            _sessionTempDir,
+            _segmentIndex);
+
         _segmentIndex++;
     }
 
@@ -192,32 +199,30 @@ public sealed class RecordingEngine : IDisposable
 
         if (_ffmpegProcess != null)
         {
+            var proc = _ffmpegProcess;
+            _ffmpegProcess = null;
+
             try
             {
-                if (!_ffmpegProcess.HasExited)
+                if (!proc.HasExited)
                 {
-                    await _ffmpegProcess.StandardInput.WriteLineAsync("q");
-                    await _ffmpegProcess.StandardInput.FlushAsync();
+                    await proc.StandardInput.WriteLineAsync("q");
+                    await proc.StandardInput.FlushAsync();
 
-                    using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(8));
-                    try
+                    bool exited = await Task.Run(() => proc.WaitForExit(8000));
+                    if (!exited && !proc.HasExited)
                     {
-                        await _ffmpegProcess.WaitForExitAsync(cts.Token);
-                    }
-                    catch (OperationCanceledException)
-                    {
-                        _ffmpegProcess.Kill(true);
+                        proc.Kill();
                     }
                 }
             }
             catch
             {
-                try { _ffmpegProcess.Kill(true); } catch { }
+                try { if (!proc.HasExited) proc.Kill(); } catch { }
             }
             finally
             {
-                _ffmpegProcess.Dispose();
-                _ffmpegProcess = null;
+                proc.Dispose();
             }
         }
 
@@ -225,7 +230,12 @@ public sealed class RecordingEngine : IDisposable
             File.Exists(_currentVideoSegmentPath) &&
             new FileInfo(_currentVideoSegmentPath).Length > 0)
         {
-            _segments.Add(new SegmentInfo(_currentVideoSegmentPath, sysWav, micWav));
+            _segments.Add(new SegmentInfo
+            {
+                VideoPath = _currentVideoSegmentPath,
+                SystemWavPath = sysWav,
+                MicWavPath = micWav
+            });
         }
 
         _currentVideoSegmentPath = null;
@@ -236,6 +246,7 @@ public sealed class RecordingEngine : IDisposable
         if (_segments.Count == 0 || _sessionTempDir == null)
             throw new InvalidOperationException("Nenhum dado de vídeo foi gravado.");
 
+        int audioKbps = Math.Max(48, Math.Min(192, _currentOptions.AudioBitrateKbps));
         var readySegments = new List<string>();
 
         for (int i = 0; i < _segments.Count; i++)
@@ -255,20 +266,19 @@ public sealed class RecordingEngine : IDisposable
 
             if (hasSys && hasMic)
             {
-                // Mixa Áudio do Sistema + Microfone e comprime em AAC 96k (leve e nítido)
                 muxArgs =
                     $"-y -hide_banner -loglevel error " +
                     $"-i \"{seg.VideoPath}\" -i \"{seg.SystemWavPath}\" -i \"{seg.MicWavPath}\" " +
                     $"-filter_complex \"[1:a][2:a]amix=inputs=2:duration=longest:dropout_transition=2[aout]\" " +
-                    $"-map 0:v:0 -map \"[aout]\" -c:v copy -c:a aac -b:a 96k -ac 2 -shortest \"{muxedPath}\"";
+                    $"-map 0:v:0 -map \"[aout]\" -c:v copy -c:a aac -b:a {audioKbps}k -ac 2 -shortest \"{muxedPath}\"";
             }
             else
             {
-                string wavPath = hasSys ? seg.SystemWavPath! : seg.MicWavPath!;
+                string wav = hasSys ? seg.SystemWavPath : seg.MicWavPath;
                 muxArgs =
                     $"-y -hide_banner -loglevel error " +
-                    $"-i \"{seg.VideoPath}\" -i \"{wavPath}\" " +
-                    $"-map 0:v:0 -map 1:a:0 -c:v copy -c:a aac -b:a 96k -ac 2 -shortest \"{muxedPath}\"";
+                    $"-i \"{seg.VideoPath}\" -i \"{wav}\" " +
+                    $"-map 0:v:0 -map 1:a:0 -c:v copy -c:a aac -b:a {audioKbps}k -ac 2 -shortest \"{muxedPath}\"";
             }
 
             await RunFfmpegUtilityAsync(ffmpegPath, muxArgs);
@@ -277,16 +287,13 @@ public sealed class RecordingEngine : IDisposable
 
         if (readySegments.Count == 1)
         {
-            // Aplica faststart (moov atom no início) para abertura instantânea no Teams/Navegador
             string fastStartArgs =
                 $"-y -hide_banner -loglevel error -i \"{readySegments[0]}\" -c copy -movflags +faststart \"{finalPath}\"";
-
             await RunFfmpegUtilityAsync(ffmpegPath, fastStartArgs);
         }
         else
         {
-            // Concatena múltiplos segmentos (quando houve Pausa/Retomada) sem recodificar
-            string listFile = Path.Combine(_sessionTempDir, "concat_list.txt");
+            string listFile = Path.Combine(_sessionTempDir, "concat.txt");
             var sb = new StringBuilder();
             foreach (string file in readySegments)
             {
@@ -294,36 +301,36 @@ public sealed class RecordingEngine : IDisposable
                 sb.AppendLine($"file '{escaped}'");
             }
 
-            await File.WriteAllTextAsync(listFile, sb.ToString(), new UTF8Encoding(false));
+            File.WriteAllText(listFile, sb.ToString(), new UTF8Encoding(false));
 
             string concatArgs =
                 $"-y -hide_banner -loglevel error -f concat -safe 0 -i \"{listFile}\" -c copy -movflags +faststart \"{finalPath}\"";
-
             await RunFfmpegUtilityAsync(ffmpegPath, concatArgs);
         }
     }
 
-    private static async Task RunFfmpegUtilityAsync(string ffmpegPath, string arguments)
+    private static Task RunFfmpegUtilityAsync(string ffmpegPath, string arguments)
     {
-        var psi = new ProcessStartInfo
+        return Task.Run(() =>
         {
-            FileName = ffmpegPath,
-            Arguments = arguments,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            RedirectStandardError = true
-        };
+            var psi = new ProcessStartInfo
+            {
+                FileName = ffmpegPath,
+                Arguments = arguments,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardError = true
+            };
 
-        using var proc = Process.Start(psi)
-            ?? throw new InvalidOperationException("Falha ao executar o FFmpeg para finalização.");
+            using var proc = Process.Start(psi)
+                ?? throw new InvalidOperationException("Falha ao executar FFmpeg.");
 
-        string stderr = await proc.StandardError.ReadToEndAsync();
-        await proc.WaitForExitAsync();
+            string stderr = proc.StandardError.ReadToEnd();
+            proc.WaitForExit();
 
-        if (proc.ExitCode != 0)
-        {
-            throw new InvalidOperationException($"Erro no FFmpeg ao finalizar arquivo: {stderr}");
-        }
+            if (proc.ExitCode != 0)
+                throw new InvalidOperationException($"Erro do FFmpeg ao finalizar: {stderr}");
+        });
     }
 
     private static void TryDeleteDirectory(string path)
@@ -331,12 +338,9 @@ public sealed class RecordingEngine : IDisposable
         try
         {
             if (Directory.Exists(path))
-                Directory.Delete(path, recursive: true);
+                Directory.Delete(path, true);
         }
-        catch
-        {
-            // Ignora arquivos temporários bloqueados
-        }
+        catch { }
     }
 
     public void Dispose()
@@ -345,7 +349,7 @@ public sealed class RecordingEngine : IDisposable
         try
         {
             if (_ffmpegProcess != null && !_ffmpegProcess.HasExited)
-                _ffmpegProcess.Kill(true);
+                _ffmpegProcess.Kill();
         }
         catch { }
         _ffmpegProcess?.Dispose();

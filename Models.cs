@@ -1,3 +1,5 @@
+using System;
+
 namespace LightRec;
 
 public enum CaptureMode
@@ -6,26 +8,30 @@ public enum CaptureMode
     Region
 }
 
-public enum AudioSourceMode
-{
-    None,
-    SystemOnly,
-    MicOnly,
-    SystemAndMic
-}
-
 public enum CompressionProfile
 {
-    H264Balanced,      // Melhor equilíbrio: arquivo pequeno + compatibilidade universal
-    H265UltraCompact,  // Menor tamanho possível (HEVC)
-    H264HighQuality    // Nitidez máxima para textos pequenos
+    H264Balanced = 0,     // Melhor equilíbrio: arquivo pequeno + compatível com tudo
+    H265UltraCompact = 1, // Menor tamanho possível (HEVC)
+    H264HighQuality = 2   // Nitidez máxima para textos e planilhas
 }
 
-public readonly record struct CaptureRegion(int X, int Y, int Width, int Height)
+public struct CaptureRegion
 {
+    public int X { get; set; }
+    public int Y { get; set; }
+    public int Width { get; set; }
+    public int Height { get; set; }
+
+    public CaptureRegion(int x, int y, int width, int height)
+    {
+        X = x;
+        Y = y;
+        Width = width;
+        Height = height;
+    }
+
     public bool IsValid => Width >= 16 && Height >= 16;
 
-    // Codecs YUV420P exigem largura e altura pares
     public CaptureRegion EnsureEvenDimensions()
     {
         int w = Width % 2 == 0 ? Width : Width - 1;
@@ -34,14 +40,51 @@ public readonly record struct CaptureRegion(int X, int Y, int Width, int Height)
     }
 }
 
+public sealed class MonitorInfo
+{
+    public int Index { get; set; }
+    public string DisplayName { get; set; }
+    public string DeviceName { get; set; }
+    public CaptureRegion PhysicalBounds { get; set; }
+
+    public override string ToString() => DisplayName;
+}
+
+public sealed class AudioDeviceItem
+{
+    public string Id { get; set; }
+    public string Name { get; set; }
+
+    public override string ToString() => Name;
+}
+
 public sealed class RecordingOptions
 {
     public CaptureMode Mode { get; set; } = CaptureMode.FullScreen;
-    public CaptureRegion? Region { get; set; }
-    public AudioSourceMode AudioMode { get; set; } = AudioSourceMode.SystemOnly;
+    public CaptureRegion TargetRegion { get; set; }
+    public bool RecordSystemAudio { get; set; } = true;
+    public string SystemDeviceId { get; set; }
+    public bool RecordMicrophone { get; set; } = false;
+    public string MicrophoneDeviceId { get; set; }
     public CompressionProfile Profile { get; set; } = CompressionProfile.H264Balanced;
     public int Fps { get; set; } = 24;
-    public string OutputDirectory { get; set; } = string.Empty;
+    public int AudioBitrateKbps { get; set; } = 96;
+    public bool ShowCursor { get; set; } = true;
+    public string OutputDirectory { get; set; }
 }
 
-public sealed record RecordingResult(string FilePath, long SizeBytes, TimeSpan Duration);
+public sealed class RecordingResult
+{
+    public string FilePath { get; set; }
+    public long SizeBytes { get; set; }
+    public TimeSpan Duration { get; set; }
+}
+
+public sealed class MediaFileItem
+{
+    public string FilePath { get; set; }
+    public string FileName { get; set; }
+    public string FileType { get; set; }
+    public string SizeText { get; set; }
+    public string DateText { get; set; }
+}

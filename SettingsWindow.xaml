@@ -1,0 +1,218 @@
+<Window x:Class="LightRec.SettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Configurações - LightRec"
+        Width="600" Height="450"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize"
+        MouseLeftButtonDown="Window_MouseLeftButtonDown">
+
+    <Border Margin="10" Background="{StaticResource BgWindow}" BorderBrush="{StaticResource BorderDefault}" BorderThickness="1" CornerRadius="10">
+        <Border.Effect>
+            <DropShadowEffect Color="#000000" BlurRadius="22" ShadowDepth="6" Opacity="0.6"/>
+        </Border.Effect>
+
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="42"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="54"/>
+            </Grid.RowDefinitions>
+
+            <!-- Topo -->
+            <Border Grid.Row="0" Background="{StaticResource BgHeader}" CornerRadius="10,10,0,0" Padding="14,0">
+                <Grid>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Path Data="{StaticResource IconSettings}" Fill="{StaticResource TextSecondary}" Width="15" Height="15" Stretch="Uniform"/>
+                        <TextBlock Text="Configurações" Foreground="{StaticResource TextPrimary}" FontSize="13" FontWeight="SemiBold" Margin="8,0,0,0"/>
+                    </StackPanel>
+                    <Button HorizontalAlignment="Right" Style="{StaticResource FlatIconButton}" Click="BtnCancel_Click">
+                        <Path Data="{StaticResource IconClose}" Stroke="{StaticResource TextSecondary}" StrokeThickness="2" Width="11" Height="11" Stretch="Uniform"/>
+                    </Button>
+                </Grid>
+            </Border>
+
+            <!-- Corpo com Menu Lateral -->
+            <Grid Grid.Row="1">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="150"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+
+                <Border Grid.Column="0" Background="#1A1C1F" BorderBrush="#2C3037" BorderThickness="0,0,1,0" Padding="6,10">
+                    <StackPanel>
+                        <RadioButton x:Name="TabSaida" Content="Saída" IsChecked="True" Checked="TabChanged" Margin="0,2">
+                            <RadioButton.Template>
+                                <ControlTemplate TargetType="RadioButton">
+                                    <Border x:Name="Bd" Background="Transparent" CornerRadius="6" Padding="12,9" Cursor="Hand">
+                                        <ContentPresenter/>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="#25282D"/></Trigger>
+                                        <Trigger Property="IsChecked" Value="True"><Setter TargetName="Bd" Property="Background" Value="#2C313A"/></Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </RadioButton.Template>
+                            <RadioButton.Foreground><SolidColorBrush Color="#F2F4F7"/></RadioButton.Foreground>
+                        </RadioButton>
+
+                        <RadioButton x:Name="TabMouse" Content="Mouse" Checked="TabChanged" Margin="0,2">
+                            <RadioButton.Template>
+                                <ControlTemplate TargetType="RadioButton">
+                                    <Border x:Name="Bd" Background="Transparent" CornerRadius="6" Padding="12,9" Cursor="Hand">
+                                        <ContentPresenter/>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="#25282D"/></Trigger>
+                                        <Trigger Property="IsChecked" Value="True"><Setter TargetName="Bd" Property="Background" Value="#2C313A"/></Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </RadioButton.Template>
+                            <RadioButton.Foreground><SolidColorBrush Color="#F2F4F7"/></RadioButton.Foreground>
+                        </RadioButton>
+
+                        <RadioButton x:Name="TabAtalhos" Content="Teclas de Atalho" Checked="TabChanged" Margin="0,2">
+                            <RadioButton.Template>
+                                <ControlTemplate TargetType="RadioButton">
+                                    <Border x:Name="Bd" Background="Transparent" CornerRadius="6" Padding="12,9" Cursor="Hand">
+                                        <ContentPresenter/>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="#25282D"/></Trigger>
+                                        <Trigger Property="IsChecked" Value="True"><Setter TargetName="Bd" Property="Background" Value="#2C313A"/></Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </RadioButton.Template>
+                            <RadioButton.Foreground><SolidColorBrush Color="#F2F4F7"/></RadioButton.Foreground>
+                        </RadioButton>
+
+                        <RadioButton x:Name="TabGravacao" Content="Gravação" Checked="TabChanged" Margin="0,2">
+                            <RadioButton.Template>
+                                <ControlTemplate TargetType="RadioButton">
+                                    <Border x:Name="Bd" Background="Transparent" CornerRadius="6" Padding="12,9" Cursor="Hand">
+                                        <ContentPresenter/>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="#25282D"/></Trigger>
+                                        <Trigger Property="IsChecked" Value="True"><Setter TargetName="Bd" Property="Background" Value="#2C313A"/></Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </RadioButton.Template>
+                            <RadioButton.Foreground><SolidColorBrush Color="#F2F4F7"/></RadioButton.Foreground>
+                        </RadioButton>
+                    </StackPanel>
+                </Border>
+
+                <!-- Painel de Conteúdo -->
+                <Grid Grid.Column="1" Margin="20,16">
+                    <!-- Aba Saída -->
+                    <StackPanel x:Name="PanelSaida">
+                        <TextBlock Text="Saída e Compressão" Foreground="{StaticResource TextPrimary}" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,14"/>
+
+                        <TextBlock Text="Pasta de gravações e prints" Foreground="{StaticResource TextSecondary}" FontSize="11.5" Margin="0,0,0,5"/>
+                        <Grid Margin="0,0,0,14">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="TxtOutputDir" Background="{StaticResource BgInput}" Foreground="{StaticResource TextPrimary}"
+                                     BorderBrush="#2D3138" Padding="8,5" FontSize="11.5" IsReadOnly="True"/>
+                            <Button Grid.Column="1" Content="Alterar" Margin="6,0,0,0" Padding="12,5"
+                                    Style="{StaticResource FlatIconButton}" Background="#2E323A" Foreground="{StaticResource TextPrimary}"
+                                    Click="BtnBrowseDir_Click"/>
+                        </Grid>
+
+                        <TextBlock Text="Perfil de vídeo (Qualidade × Menor Tamanho)" Foreground="{StaticResource TextSecondary}" FontSize="11.5" Margin="0,0,0,5"/>
+                        <ComboBox x:Name="CmbCodec" Style="{StaticResource ApowerComboBox}" Margin="0,0,0,14">
+                            <ComboBoxItem Content="H.264 Compacto (CRF 24) — Compatível com tudo"/>
+                            <ComboBoxItem Content="H.265 / HEVC Ultra Leve (CRF 28) — Menor arquivo"/>
+                            <ComboBoxItem Content="H.264 Alta Nitidez (CRF 19) — Ideal para planilhas"/>
+                        </ComboBox>
+
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="14"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="Taxa de Quadros (FPS)" Foreground="{StaticResource TextSecondary}" FontSize="11.5" Margin="0,0,0,5"/>
+                                <ComboBox x:Name="CmbFps" Style="{StaticResource ApowerComboBox}">
+                                    <ComboBoxItem Content="15 FPS (Super leve)"/>
+                                    <ComboBoxItem Content="24 FPS (Recomendado)"/>
+                                    <ComboBoxItem Content="30 FPS (Fluido)"/>
+                                    <ComboBoxItem Content="60 FPS (Alta fluidez)"/>
+                                </ComboBox>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="Qualidade do Áudio (AAC)" Foreground="{StaticResource TextSecondary}" FontSize="11.5" Margin="0,0,0,5"/>
+                                <ComboBox x:Name="CmbAudioBitrate" Style="{StaticResource ApowerComboBox}">
+                                    <ComboBoxItem Content="64 kbps (Voz / Leve)"/>
+                                    <ComboBoxItem Content="96 kbps (Balanceado)"/>
+                                    <ComboBoxItem Content="128 kbps (Alta qualidade)"/>
+                                </ComboBox>
+                            </StackPanel>
+                        </Grid>
+                    </StackPanel>
+
+                    <!-- Aba Mouse -->
+                    <StackPanel x:Name="PanelMouse" Visibility="Collapsed">
+                        <TextBlock Text="Mouse" Foreground="{StaticResource TextPrimary}" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,14"/>
+                        <CheckBox x:Name="ChkShowCursor" Style="{StaticResource DarkCheckBox}" Content="Exibir cursor do mouse durante a gravação" Margin="0,4,0,12"/>
+                        <TextBlock Text="Dica: manter o cursor visível facilita tutoriais e demonstrações de sistemas corporativos sem adicionar peso ao vídeo."
+                                   Foreground="{StaticResource TextSecondary}" FontSize="11.5" TextWrapping="Wrap"/>
+                    </StackPanel>
+
+                    <!-- Aba Teclas de Atalho -->
+                    <StackPanel x:Name="PanelAtalhos" Visibility="Collapsed">
+                        <TextBlock Text="Teclas de Atalho Globais" Foreground="{StaticResource TextPrimary}" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,14"/>
+                        <Border Background="#16181B" BorderBrush="#2D3138" BorderThickness="1" CornerRadius="6" Padding="12">
+                            <StackPanel>
+                                <DockPanel Margin="0,5">
+                                    <TextBlock Text="Iniciar / Parar Gravação" Foreground="{StaticResource TextPrimary}" FontSize="12"/>
+                                    <TextBlock Text="Ctrl + Shift + R" DockPanel.Dock="Right" HorizontalAlignment="Right" Foreground="{StaticResource AccentCyan}" FontFamily="Consolas" FontWeight="Bold"/>
+                                </DockPanel>
+                                <DockPanel Margin="0,5">
+                                    <TextBlock Text="Pausar / Retomar Gravação" Foreground="{StaticResource TextPrimary}" FontSize="12"/>
+                                    <TextBlock Text="Ctrl + Shift + P" DockPanel.Dock="Right" HorizontalAlignment="Right" Foreground="{StaticResource AccentCyan}" FontFamily="Consolas" FontWeight="Bold"/>
+                                </DockPanel>
+                                <DockPanel Margin="0,5">
+                                    <TextBlock Text="Print Screen de Região (salva + Ctrl+V)" Foreground="{StaticResource TextPrimary}" FontSize="12"/>
+                                    <TextBlock Text="Ctrl + Shift + S" DockPanel.Dock="Right" HorizontalAlignment="Right" Foreground="{StaticResource AccentCyan}" FontFamily="Consolas" FontWeight="Bold"/>
+                                </DockPanel>
+                                <DockPanel Margin="0,5">
+                                    <TextBlock Text="Print Screen Tela Cheia (salva + Ctrl+V)" Foreground="{StaticResource TextPrimary}" FontSize="12"/>
+                                    <TextBlock Text="Ctrl + Shift + F" DockPanel.Dock="Right" HorizontalAlignment="Right" Foreground="{StaticResource AccentCyan}" FontFamily="Consolas" FontWeight="Bold"/>
+                                </DockPanel>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+
+                    <!-- Aba Gravação -->
+                    <StackPanel x:Name="PanelGravacao" Visibility="Collapsed">
+                        <TextBlock Text="Preferências de Gravação" Foreground="{StaticResource TextPrimary}" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,14"/>
+                        <CheckBox x:Name="ChkHideToolbar" Style="{StaticResource DarkCheckBox}" Content="Ocultar barra flutuante e moldura no vídeo/print" Margin="0,6"/>
+                        <CheckBox x:Name="ChkCountdown" Style="{StaticResource DarkCheckBox}" Content="Contagem regressiva (3s) antes de iniciar" Margin="0,6"/>
+                        <CheckBox x:Name="ChkOpenFolder" Style="{StaticResource DarkCheckBox}" Content="Abrir pasta de destino automaticamente ao finalizar" Margin="0,6"/>
+                        <CheckBox x:Name="ChkMinimizeToTray" Style="{StaticResource DarkCheckBox}" Content="Minimizar para a bandeja ao clicar em Fechar (X)" Margin="0,6"/>
+                    </StackPanel>
+                </Grid>
+            </Grid>
+
+            <!-- Rodapé -->
+            <Border Grid.Row="2" Background="{StaticResource BgFooter}" CornerRadius="0,0,10,10" BorderBrush="#2C3037" BorderThickness="0,1,0,0" Padding="14,0">
+                <Grid>
+                    <Button HorizontalAlignment="Left" VerticalAlignment="Center" Content="Redefinir configurações padrão"
+                            Padding="12,6" Style="{StaticResource FlatIconButton}" Background="#26292F" Foreground="{StaticResource TextSecondary}"
+                            Click="BtnReset_Click"/>
+                    <Button HorizontalAlignment="Right" VerticalAlignment="Center" Content="OK" Width="88"
+                            Padding="0,6" Style="{StaticResource FlatIconButton}" Background="#323741" Foreground="{StaticResource TextPrimary}"
+                            FontWeight="SemiBold" Click="BtnOk_Click"/>
+                </Grid>
+            </Border>
+        </Grid>
+    </Border>
+</Window>

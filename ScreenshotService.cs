@@ -1,7 +1,9 @@
+using System;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.Globalization;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media.Imaging;
@@ -14,22 +16,20 @@ public static class ScreenshotService
     {
         Directory.CreateDirectory(outputDirectory);
 
-        int width = Math.Max(1, region.Width);
-        int height = Math.Max(1, region.Height);
+        int w = Math.Max(1, region.Width);
+        int h = Math.Max(1, region.Height);
 
-        using var bitmap = new Bitmap(width, height, PixelFormat.Format32bppArgb);
-        using (var graphics = Graphics.FromImage(bitmap))
+        using var bitmap = new Bitmap(w, h, PixelFormat.Format32bppArgb);
+        using (var g = Graphics.FromImage(bitmap))
         {
-            graphics.CopyFromScreen(region.X, region.Y, 0, 0, new System.Drawing.Size(width, height), CopyPixelOperation.SourceCopy);
+            g.CopyFromScreen(region.X, region.Y, 0, 0, new System.Drawing.Size(w, h), CopyPixelOperation.SourceCopy);
         }
 
-        string timestamp = DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss", CultureInfo.InvariantCulture);
-        string filePath = Path.Combine(outputDirectory, $"Print_{timestamp}.png");
+        string stamp = DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss", CultureInfo.InvariantCulture);
+        string filePath = Path.Combine(outputDirectory, $"Print_{stamp}.png");
         bitmap.Save(filePath, ImageFormat.Png);
 
-        // Copia imediatamente para a Área de Transferência (Ctrl+V no Teams, WhatsApp, Email, etc.)
         CopyToClipboard(bitmap);
-
         return filePath;
     }
 
@@ -45,7 +45,7 @@ public static class ScreenshotService
                 BitmapSizeOptions.FromEmptyOptions());
 
             source.Freeze();
-            System.Windows.Clipboard.SetImage(source);
+            Clipboard.SetImage(source);
         }
         finally
         {
@@ -53,6 +53,6 @@ public static class ScreenshotService
         }
     }
 
-    [System.Runtime.InteropServices.DllImport("gdi32.dll")]
+    [DllImport("gdi32.dll")]
     private static extern bool DeleteObject(IntPtr hObject);
 }

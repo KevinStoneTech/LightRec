@@ -1,0 +1,76 @@
+<Window x:Class="LightRec.RecordingToolbarWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        Topmost="True"
+        ShowInTaskbar="False"
+        SizeToContent="WidthAndHeight"
+        ResizeMode="NoResize"
+        MouseLeftButtonDown="Window_MouseLeftButtonDown">
+
+    <Border Margin="10"
+            Background="#EE1F2124"
+            BorderBrush="#3A3E46"
+            BorderThickness="1"
+            CornerRadius="12"
+            Padding="12,7">
+        <Border.Effect>
+            <DropShadowEffect Color="#000000" BlurRadius="18" ShadowDepth="4" Opacity="0.55"/>
+        </Border.Effect>
+
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <Ellipse x:Name="RecDot" Width="9" Height="9" Fill="{StaticResource AccentRed}" Margin="0,0,8,0"/>
+
+            <TextBlock x:Name="TimerText"
+                       Text="00:00:00"
+                       Foreground="{StaticResource TextPrimary}"
+                       FontFamily="Consolas"
+                       FontSize="14"
+                       FontWeight="SemiBold"
+                       VerticalAlignment="Center"
+                       Margin="0,0,10,0"/>
+
+            <TextBlock x:Name="AutoStopHint"
+                       Foreground="{StaticResource TextSecondary}"
+                       FontSize="11"
+                       VerticalAlignment="Center"
+                       Margin="0,0,10,0"
+                       Visibility="Collapsed"/>
+
+            <Border Width="1" Height="22" Background="#373B42" Margin="0,0,8,0"/>
+
+            <!-- Pausar / Retomar -->
+            <Button x:Name="BtnPause" Style="{StaticResource FlatIconButton}" Click="BtnPause_Click" ToolTip="Pausar / Retomar (Ctrl+Shift+P)">
+                <Path x:Name="PauseIcon" Data="{StaticResource IconPause}" Fill="{StaticResource TextPrimary}" Width="14" Height="14" Stretch="Uniform"/>
+            </Button>
+
+            <!-- Parar -->
+            <Button x:Name="BtnStop" Margin="4,0,0,0" Cursor="Hand" Click="BtnStop_Click" ToolTip="Parar e Salvar (Ctrl+Shift+R)">
+                <Button.Template>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{StaticResource AccentRed}" CornerRadius="7" Padding="10,5">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Path Data="{StaticResource IconStop}" Fill="White" Width="11" Height="11" Stretch="Uniform"/>
+                                <TextBlock Text="Parar" Foreground="White" FontSize="11.5" FontWeight="SemiBold" Margin="6,0,0,0"/>
+                            </StackPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource AccentRedHover}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Button.Template>
+            </Button>
+
+            <Border Width="1" Height="22" Background="#373B42" Margin="8,0"/>
+
+            <!-- Print Rápido -->
+            <Button Style="{StaticResource FlatIconButton}" Click="BtnQuickPrint_Click" ToolTip="Print instantâneo (Ctrl+Shift+S)">
+                <Path Data="{StaticResource IconCamera}" Fill="{StaticResource AccentCyan}" Width="15" Height="15" Stretch="Uniform"/>
+            </Button>
+        </StackPanel>
+    </Border>
+</Window>

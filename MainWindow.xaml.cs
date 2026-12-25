@@ -1,5 +1,9 @@
+using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -17,33 +21,35 @@ public partial class MainWindow : Window
     private const int HOTKEY_PRINT_REGION = 9003;
     private const int HOTKEY_PRINT_FULL = 9004;
 
-    private readonly RecordingEngine _engine = new();
-    private readonly DispatcherTimer _timer = new();
-    private readonly DispatcherTimer _toastTimer = new();
-    private readonly Stopwatch _stopwatch = new();
+    private readonly RecordingEngine _engine = new RecordingEngine();
+    private readonly DispatcherTimer _timer = new DispatcherTimer();
+    private readonly DispatcherTimer _toastTimer = new DispatcherTimer();
+    private readonly Stopwatch _stopwatch = new Stopwatch();
 
+    private AppSettings _settings;
+    private List<MonitorInfo> _monitors = new List<MonitorInfo>();
+    private int _selectedMonitorIndex;
     private CaptureMode _captureMode = CaptureMode.FullScreen;
     private CaptureRegion? _selectedRegion;
 
-    private WinForms.NotifyIcon? _trayIcon;
-    private HwndSource? _hwndSource;
+    private RegionFrameWindow _regionFrame;
+    private RecordingToolbarWindow _recordingToolbar;
+
+    private WinForms.NotifyIcon _trayIcon;
+    private HwndSource _hwndSource;
     private IntPtr _windowHandle;
     private bool _isProcessing;
+    private bool _forceExit;
 
-    private readonly string _outputRootDir;
-    private readonly string _printsDir;
+    private readonly int[] _autoStopOptions = { 0, 5, 10, 15, 30, 60 };
+    private int _autoStopIndex;
 
     public MainWindow()
     {
         InitializeComponent();
 
-        _outputRootDir = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.MyVideos),
-            "LightRec");
-        _printsDir = Path.Combine(_outputRootDir, "Prints");
-
-        Directory.CreateDirectory(_outputRootDir);
-        Directory.CreateDirectory(_printsDir);
+        _settings = AppSettings.Load();
+        Directory.CreateDirectory(_settings.OutputDirectory);
 
         _timer.Interval = TimeSpan.FromMilliseconds(250);
         _timer.Tick += Timer_Tick;
@@ -55,39 +61,61 @@ public partial class MainWindow : Window
             ToastBorder.Visibility = Visibility.Collapsed;
         };
 
+        LoadDevicesAndMonitors();
+        ApplySettingsToMainUi();
         SetupTrayIcon();
+
         SourceInitialized += MainWindow_SourceInitialized;
     }
 
-    private void MainWindow_SourceInitialized(object? sender, EventArgs e)
+    private void LoadDevicesAndMonitors()
+    {
+        _monitors = NativeMethods.GetMonitors();
+        _selectedMonitorIndex = 0;
+        UpdateMonitorCardLabel();
+
+        CmbSpeakers.ItemsSource = AudioCaptureService.GetPlaybackDevices();
+        CmbSpeakers.SelectedIndex = 0;
+
+        CmbMic.ItemsSource = AudioCaptureService.GetCaptureDevices();
+        CmbMic.SelectedIndex = 0;
+    }
+
+    private void ApplySettingsToMainUi()
+    {
+        CmbProfile.SelectedIndex = Math.Max(0, Math.Min(2, _settings.CompressionProfileIndex));
+    }
+
+    private void UpdateMonitorCardLabel()
+    {
+        if (_monitors.Count > 0)
+            TxtDisplayLabel.Text = $"Exibição {_monitors[_selectedMonitorIndex].Index}";
+    }
+
+    private void MainWindow_SourceInitialized(object sender, EventArgs e)
     {
         _windowHandle = new WindowInteropHelper(this).Handle;
         _hwndSource = HwndSource.FromHwnd(_windowHandle);
         _hwndSource?.AddHook(WndProc);
 
-        // Oculta a barra da captura por padrão
-        ApplyCaptureExclusion(BtnHideFromCapture.IsChecked == true);
+        if (_settings.HideToolbarFromCapture)
+            NativeMethods.SetWindowDisplayAffinity(_windowHandle, NativeMethods.WDA_EXCLUDEFROMCAPTURE);
 
-        // Registra atalhos globais (Ctrl + Shift + R / P / S / F)
         uint mods = NativeMethods.MOD_CONTROL | NativeMethods.MOD_SHIFT | NativeMethods.MOD_NOREPEAT;
         NativeMethods.RegisterHotKey(_windowHandle, HOTKEY_RECORD, mods, (uint)WinForms.Keys.R);
         NativeMethods.RegisterHotKey(_windowHandle, HOTKEY_PAUSE, mods, (uint)WinForms.Keys.P);
         NativeMethods.RegisterHotKey(_windowHandle, HOTKEY_PRINT_REGION, mods, (uint)WinForms.Keys.S);
         NativeMethods.RegisterHotKey(_windowHandle, HOTKEY_PRINT_FULL, mods, (uint)WinForms.Keys.F);
 
-        // Verifica se o FFmpeg já está disponível
         if (RecordingEngine.ResolveFfmpegPath() == null)
-        {
-            ShowToast("FFmpeg não encontrado. Execute setup_ffmpeg.ps1 para habilitar gravação de vídeo.", isError: true);
-        }
+            ShowToast("FFmpeg não encontrado. Execute setup_ffmpeg.ps1 para habilitar gravação.", true);
     }
 
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
         if (msg == NativeMethods.WM_HOTKEY)
         {
-            int id = wParam.ToInt32();
-            switch (id)
+            switch (wParam.ToInt32())
             {
                 case HOTKEY_RECORD:
                     _ = ToggleRecordingAsync();
@@ -107,25 +135,24 @@ public partial class MainWindow : Window
                     break;
             }
         }
-
         return IntPtr.Zero;
     }
 
     private void SetupTrayIcon()
     {
         var menu = new WinForms.ContextMenuStrip();
-        menu.Items.Add("Mostrar Barra", null, (_, _) => RestoreFromTray());
-        menu.Items.Add("Iniciar / Parar Gravação (Ctrl+Shift+R)", null, (_, _) => Dispatcher.Invoke(() => _ = ToggleRecordingAsync()));
+        menu.Items.Add("Abrir LightRec", null, (_, _) => Dispatcher.Invoke(RestoreFromTray));
+        menu.Items.Add("Gravar / Parar (Ctrl+Shift+R)", null, (_, _) => Dispatcher.Invoke(() => _ = ToggleRecordingAsync()));
         menu.Items.Add("Print de Região (Ctrl+Shift+S)", null, (_, _) => Dispatcher.Invoke(CaptureRegionPrint));
         menu.Items.Add("Print Tela Cheia (Ctrl+Shift+F)", null, (_, _) => Dispatcher.Invoke(CaptureFullScreenPrint));
         menu.Items.Add(new WinForms.ToolStripSeparator());
-        menu.Items.Add("Abrir Pasta de Arquivos", null, (_, _) => OpenFolder(_outputRootDir));
-        menu.Items.Add("Sair", null, (_, _) => Dispatcher.Invoke(Close));
+        menu.Items.Add("Abrir Pasta de Saída", null, (_, _) => OpenFolder(_settings.OutputDirectory));
+        menu.Items.Add("Sair", null, (_, _) => Dispatcher.Invoke(() => { _forceExit = true; Close(); }));
 
         _trayIcon = new WinForms.NotifyIcon
         {
             Icon = System.Drawing.SystemIcons.Application,
-            Text = "LightRec - Gravador de Tela e Print",
+            Text = "LightRec - Gravador de Tela",
             Visible = true,
             ContextMenuStrip = menu
         };
@@ -140,91 +167,151 @@ public partial class MainWindow : Window
         Activate();
     }
 
-    private void ApplyCaptureExclusion(bool exclude)
+    private void CardFullScreen_Click(object sender, MouseButtonEventArgs e)
     {
-        if (_windowHandle == IntPtr.Zero)
-            return;
-
-        NativeMethods.SetWindowDisplayAffinity(
-            _windowHandle,
-            exclude ? NativeMethods.WDA_EXCLUDEFROMCAPTURE : NativeMethods.WDA_NONE);
-    }
-
-    private void Window_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
-    {
-        if (e.ButtonState == MouseButtonState.Pressed)
+        if (_captureMode == CaptureMode.FullScreen && _monitors.Count > 1)
         {
-            DragMove();
+            // Alterna entre Exibição 1, Exibição 2, etc.
+            _selectedMonitorIndex = (_selectedMonitorIndex + 1) % _monitors.Count;
+            UpdateMonitorCardLabel();
+            var m = _monitors[_selectedMonitorIndex];
+            ShowToast($"Monitor selecionado: {m.DisplayName}");
         }
-    }
 
-    private void BtnFullScreen_Click(object sender, RoutedEventArgs e)
-    {
         _captureMode = CaptureMode.FullScreen;
-        BtnFullScreen.IsChecked = true;
-        BtnRegion.IsChecked = false;
-        RegionBtnLabel.Text = "Região";
+        CardFullScreen.BorderBrush = (Brush)FindResource("AccentCyan");
+        CardRegion.BorderBrush = Brushes.Transparent;
+        TxtRegionLabel.Text = "Personalizar";
+        HideRegionFrame();
     }
 
-    private void BtnRegion_Click(object sender, RoutedEventArgs e)
+    private void CardRegion_Click(object sender, MouseButtonEventArgs e)
     {
-        var selector = new RegionSelectorWindow("Arraste para definir a área de gravação");
-        bool? ok = selector.ShowDialog();
-
-        if (ok == true && selector.SelectedRegion is { IsValid: true } region)
+        HideRegionFrame();
+        var selector = new RegionSelectorWindow("Arraste para selecionar a região de gravação");
+        if (selector.ShowDialog() == true && selector.SelectedRegion.HasValue && selector.SelectedRegion.Value.IsValid)
         {
-            _selectedRegion = region;
+            _selectedRegion = selector.SelectedRegion.Value;
             _captureMode = CaptureMode.Region;
-            BtnRegion.IsChecked = true;
-            BtnFullScreen.IsChecked = false;
-            RegionBtnLabel.Text = $"{region.Width}×{region.Height}";
-            ShowToast($"Região definida: {region.Width}×{region.Height} px");
-        }
-        else
-        {
-            BtnRegion.IsChecked = _captureMode == CaptureMode.Region;
-            BtnFullScreen.IsChecked = _captureMode == CaptureMode.FullScreen;
+
+            CardRegion.BorderBrush = (Brush)FindResource("AccentCyan");
+            CardFullScreen.BorderBrush = Brushes.Transparent;
+            TxtRegionLabel.Text = $"{_selectedRegion.Value.Width} × {_selectedRegion.Value.Height}";
+
+            ShowRegionFrame(_selectedRegion.Value);
+            ShowToast($"Região definida: {_selectedRegion.Value.Width} × {_selectedRegion.Value.Height} px");
         }
     }
 
-    private async void BtnRecord_Click(object sender, RoutedEventArgs e)
+    private void CardPrint_Click(object sender, MouseButtonEventArgs e)
+    {
+        CaptureRegionPrint();
+    }
+
+    private void ShowRegionFrame(CaptureRegion region)
+    {
+        if (_regionFrame == null)
+        {
+            _regionFrame = new RegionFrameWindow();
+            _regionFrame.Show();
+        }
+        _regionFrame.UpdateRegion(region);
+    }
+
+    private void HideRegionFrame()
+    {
+        if (_regionFrame != null)
+        {
+            _regionFrame.Close();
+            _regionFrame = null;
+        }
+    }
+
+    private void CmbProfile_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_settings != null && CmbProfile.SelectedIndex >= 0)
+        {
+            _settings.CompressionProfileIndex = CmbProfile.SelectedIndex;
+            _settings.Save();
+        }
+    }
+
+    private void BtnAutoStop_Click(object sender, RoutedEventArgs e)
+    {
+        _autoStopIndex = (_autoStopIndex + 1) % _autoStopOptions.Length;
+        int min = _autoStopOptions[_autoStopIndex];
+        TxtAutoStop.Text = min == 0 ? "Parada auto" : $"Parar: {min}m";
+        ShowToast(min == 0
+            ? "Parada automática desativada."
+            : $"Parada automática definida para {min} minutos.");
+    }
+
+    private async void BtnRec_Click(object sender, RoutedEventArgs e)
     {
         await ToggleRecordingAsync();
     }
 
-    private async void BtnPause_Click(object sender, RoutedEventArgs e)
-    {
-        await TogglePauseAsync();
-    }
-
     private async Task ToggleRecordingAsync()
     {
-        if (_isProcessing)
-            return;
+        if (_isProcessing) return;
 
         if (!_engine.IsRecording)
         {
+            _isProcessing = true;
             try
             {
+                if (_settings.CountdownBeforeRecord && IsVisible)
+                {
+                    for (int i = 3; i >= 1; i--)
+                    {
+                        BtnRec.Content = i.ToString();
+                        await Task.Delay(750);
+                    }
+                    BtnRec.Content = "REC";
+                }
+
+                CaptureRegion target = _captureMode == CaptureMode.Region && _selectedRegion.HasValue && _selectedRegion.Value.IsValid
+                    ? _selectedRegion.Value
+                    : _monitors[_selectedMonitorIndex].PhysicalBounds;
+
+                var speaker = CmbSpeakers.SelectedItem as AudioDeviceItem;
+                var mic = CmbMic.SelectedItem as AudioDeviceItem;
+
                 var options = new RecordingOptions
                 {
                     Mode = _captureMode,
-                    Region = _selectedRegion,
-                    AudioMode = (AudioSourceMode)CmbAudio.SelectedIndex,
-                    Profile = (CompressionProfile)CmbProfile.SelectedIndex,
-                    Fps = GetSelectedFps(),
-                    OutputDirectory = _outputRootDir
+                    TargetRegion = target,
+                    RecordSystemAudio = ToggleSystemAudio.IsChecked == true,
+                    SystemDeviceId = speaker?.Id,
+                    RecordMicrophone = ToggleMic.IsChecked == true,
+                    MicrophoneDeviceId = mic?.Id,
+                    Profile = (CompressionProfile)_settings.CompressionProfileIndex,
+                    Fps = _settings.Fps,
+                    AudioBitrateKbps = _settings.AudioBitrateKbps,
+                    ShowCursor = _settings.ShowCursor,
+                    OutputDirectory = _settings.OutputDirectory
                 };
 
                 _engine.Start(options);
                 _stopwatch.Restart();
                 _timer.Start();
 
-                UpdateRecordingUiState(isRecording: true, isPaused: false);
+                Hide();
+                int autoMin = _autoStopOptions[_autoStopIndex];
+                _recordingToolbar = new RecordingToolbarWindow(_settings.HideToolbarFromCapture, autoMin > 0 ? autoMin : (int?)null);
+                _recordingToolbar.PauseRequested += () => _ = TogglePauseAsync();
+                _recordingToolbar.StopRequested += () => _ = ToggleRecordingAsync();
+                _recordingToolbar.QuickPrintRequested += CaptureRegionPrint;
+                _recordingToolbar.Show();
             }
             catch (Exception ex)
             {
-                ShowToast(ex.Message, isError: true);
+                BtnRec.Content = "REC";
+                ShowToast(ex.Message, true);
+            }
+            finally
+            {
+                _isProcessing = false;
             }
         }
         else
@@ -232,144 +319,104 @@ public partial class MainWindow : Window
             _isProcessing = true;
             _timer.Stop();
             _stopwatch.Stop();
-            StatusLabel.Text = "Finalizando...";
-            BtnRecord.IsEnabled = false;
-            BtnPause.IsEnabled = false;
+            _recordingToolbar?.SetProcessingState();
 
             try
             {
                 RecordingResult result = await _engine.StopAsync(_stopwatch.Elapsed);
-                string sizeFormatted = FormatFileSize(result.SizeBytes);
-                ShowToast($"Vídeo salvo ({sizeFormatted}): {Path.GetFileName(result.FilePath)}");
+
+                _recordingToolbar?.Close();
+                _recordingToolbar = null;
+
+                RestoreFromTray();
+                RefreshRecentFiles();
+
+                ShowToast($"Vídeo salvo ({FormatFileSize(result.SizeBytes)}): {Path.GetFileName(result.FilePath)}");
+
+                if (_settings.OpenFolderAfterRecord)
+                    OpenFolder(_settings.OutputDirectory);
             }
             catch (Exception ex)
             {
-                ShowToast($"Erro ao salvar vídeo: {ex.Message}", isError: true);
+                _recordingToolbar?.Close();
+                _recordingToolbar = null;
+                RestoreFromTray();
+                ShowToast($"Erro ao finalizar: {ex.Message}", true);
             }
             finally
             {
                 _isProcessing = false;
-                TimerText.Text = "00:00:00";
-                UpdateRecordingUiState(isRecording: false, isPaused: false);
             }
         }
     }
 
     private async Task TogglePauseAsync()
     {
-        if (!_engine.IsRecording || _isProcessing)
-            return;
+        if (!_engine.IsRecording || _isProcessing) return;
 
         _isProcessing = true;
-        BtnPause.IsEnabled = false;
-
         try
         {
             if (!_engine.IsPaused)
             {
                 _stopwatch.Stop();
                 await _engine.PauseAsync();
-                UpdateRecordingUiState(isRecording: true, isPaused: true);
             }
             else
             {
                 _engine.Resume();
                 _stopwatch.Start();
-                UpdateRecordingUiState(isRecording: true, isPaused: false);
             }
+            _recordingToolbar?.UpdateTime(_stopwatch.Elapsed, _engine.IsPaused);
         }
         catch (Exception ex)
         {
-            ShowToast($"Erro ao pausar/retomar: {ex.Message}", isError: true);
+            ShowToast($"Erro ao pausar: {ex.Message}", true);
         }
         finally
         {
             _isProcessing = false;
-            BtnPause.IsEnabled = _engine.IsRecording;
         }
     }
 
-    private void UpdateRecordingUiState(bool isRecording, bool isPaused)
+    private void Timer_Tick(object sender, EventArgs e)
     {
-        bool idle = !isRecording;
+        _recordingToolbar?.UpdateTime(_stopwatch.Elapsed, _engine.IsPaused);
 
-        BtnFullScreen.IsEnabled = idle;
-        BtnRegion.IsEnabled = idle;
-        CmbAudio.IsEnabled = idle;
-        CmbProfile.IsEnabled = idle;
-        CmbFps.IsEnabled = idle;
-        BtnRecord.IsEnabled = true;
-        BtnPause.IsEnabled = isRecording;
-
-        // Atualiza texto e ícone do botão REC/STOP
-        BtnRecord.ApplyTemplate();
-        if (BtnRecord.Template.FindName("RecText", BtnRecord) is TextBlock recText)
-            recText.Text = isRecording ? "PARAR" : "REC";
-
-        if (BtnRecord.Template.FindName("RecIcon", BtnRecord) is System.Windows.Shapes.Path recIcon)
-            recIcon.Data = (Geometry)FindResource(isRecording ? "IconStop" : "IconRecord");
-
-        // Atualiza ícone Pausar/Retomar
-        PauseIconPath.Data = (Geometry)FindResource(isPaused ? "IconPlay" : "IconPause");
-
-        if (!isRecording)
+        int autoMin = _autoStopOptions[_autoStopIndex];
+        if (autoMin > 0 && !_engine.IsPaused && _stopwatch.Elapsed.TotalMinutes >= autoMin)
         {
-            StatusLabel.Text = "Pronto";
-            LiveDot.Fill = new SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#475569"));
+            _ = ToggleRecordingAsync();
         }
-        else if (isPaused)
-        {
-            StatusLabel.Text = "Pausado";
-            LiveDot.Fill = (System.Windows.Media.Brush)FindResource("AccentAmber");
-        }
-        else
-        {
-            StatusLabel.Text = "Gravando";
-            LiveDot.Fill = (System.Windows.Media.Brush)FindResource("AccentRed");
-        }
-    }
-
-    private void Timer_Tick(object? sender, EventArgs e)
-    {
-        TimeSpan t = _stopwatch.Elapsed;
-        TimerText.Text = $"{(int)t.TotalHours:00}:{t.Minutes:00}:{t.Seconds:00}";
-
-        if (!_engine.IsPaused)
-        {
-            // Pisca sutilmente o indicador de gravação
-            LiveDot.Opacity = LiveDot.Opacity < 0.5 ? 1.0 : 0.35;
-        }
-        else
-        {
-            LiveDot.Opacity = 1.0;
-        }
-    }
-
-    private void BtnPrintRegion_Click(object sender, RoutedEventArgs e)
-    {
-        CaptureRegionPrint();
     }
 
     private void CaptureRegionPrint()
     {
+        bool wasFrameVisible = _regionFrame != null;
+        if (wasFrameVisible) _regionFrame.Hide();
+
         var selector = new RegionSelectorWindow("Arraste para capturar o Print Screen");
         bool? ok = selector.ShowDialog();
 
-        if (ok == true && selector.SelectedRegion is { IsValid: true } region)
+        if (wasFrameVisible) _regionFrame?.Show();
+
+        if (ok == true && selector.SelectedRegion.HasValue && selector.SelectedRegion.Value.IsValid)
         {
-            // Pequena pausa para garantir que a janela de seleção já fechou antes da captura
-            Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () =>
+            CaptureRegion region = selector.SelectedRegion.Value;
+            Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
             {
                 try
                 {
-                    string file = ScreenshotService.CaptureAndSave(region, _printsDir);
+                    string printsDir = Path.Combine(_settings.OutputDirectory, "Prints");
+                    string file = ScreenshotService.CaptureAndSave(region, printsDir);
+                    RefreshRecentFiles();
                     ShowToast($"Print salvo e copiado (Ctrl+V): {Path.GetFileName(file)}");
                 }
                 catch (Exception ex)
                 {
-                    ShowToast($"Erro no Print: {ex.Message}", isError: true);
+                    ShowToast($"Erro no Print: {ex.Message}", true);
                 }
-            });
+            }));
         }
     }
 
@@ -377,57 +424,147 @@ public partial class MainWindow : Window
     {
         try
         {
-            CaptureRegion full = NativeMethods.GetPrimaryScreenPhysicalRegion();
-            string file = ScreenshotService.CaptureAndSave(full, _printsDir);
+            string printsDir = Path.Combine(_settings.OutputDirectory, "Prints");
+            CaptureRegion full = _monitors[_selectedMonitorIndex].PhysicalBounds;
+            string file = ScreenshotService.CaptureAndSave(full, printsDir);
+            RefreshRecentFiles();
             ShowToast($"Print tela cheia salvo e copiado (Ctrl+V): {Path.GetFileName(file)}");
         }
         catch (Exception ex)
         {
-            ShowToast($"Erro no Print: {ex.Message}", isError: true);
+            ShowToast($"Erro no Print: {ex.Message}", true);
         }
     }
 
-    private void BtnHideFromCapture_Click(object sender, RoutedEventArgs e)
+    private void BtnPrintFull_Click(object sender, RoutedEventArgs e)
     {
-        bool hide = BtnHideFromCapture.IsChecked == true;
-        ApplyCaptureExclusion(hide);
-        ShowToast(hide
-            ? "Barra oculta durante gravações e prints."
-            : "Barra visível durante gravações e prints.");
+        CaptureFullScreenPrint();
     }
 
-    private void BtnOpenFolder_Click(object sender, RoutedEventArgs e)
+    private void BtnToggleVideoList_Click(object sender, RoutedEventArgs e)
     {
-        OpenFolder(_outputRootDir);
+        if (VideoListDrawer.Visibility == Visibility.Visible)
+        {
+            VideoListDrawer.Visibility = Visibility.Collapsed;
+        }
+        else
+        {
+            RefreshRecentFiles();
+            VideoListDrawer.Visibility = Visibility.Visible;
+        }
     }
+
+    private void RefreshRecentFiles()
+    {
+        var items = new List<MediaFileItem>();
+        try
+        {
+            var files = new List<FileInfo>();
+            if (Directory.Exists(_settings.OutputDirectory))
+                files.AddRange(new DirectoryInfo(_settings.OutputDirectory).GetFiles("*.mp4"));
+
+            string printsDir = Path.Combine(_settings.OutputDirectory, "Prints");
+            if (Directory.Exists(printsDir))
+                files.AddRange(new DirectoryInfo(printsDir).GetFiles("*.png"));
+
+            foreach (var f in files.OrderByDescending(x => x.LastWriteTime).Take(15))
+            {
+                items.Add(new MediaFileItem
+                {
+                    FilePath = f.FullName,
+                    FileName = f.Name,
+                    FileType = f.Extension.Equals(".png", StringComparison.OrdinalIgnoreCase) ? "PNG" : "MP4",
+                    SizeText = FormatFileSize(f.Length),
+                    DateText = f.LastWriteTime.ToString("dd/MM/yyyy HH:mm")
+                });
+            }
+        }
+        catch { }
+
+        LstRecentFiles.ItemsSource = items;
+    }
+
+    private void BtnPlayItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn && btn.Tag is string path && File.Exists(path))
+        {
+            Process.Start(new ProcessStartInfo { FileName = path, UseShellExecute = true });
+        }
+    }
+
+    private void BtnDeleteItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn && btn.Tag is string path && File.Exists(path))
+        {
+            try
+            {
+                File.Delete(path);
+                RefreshRecentFiles();
+            }
+            catch (Exception ex)
+            {
+                ShowToast($"Não foi possível excluir: {ex.Message}", true);
+            }
+        }
+    }
+
+    private void BtnSettings_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new SettingsWindow(_settings) { Owner = this };
+        if (dlg.ShowDialog() == true)
+        {
+            _settings = dlg.Settings;
+            Directory.CreateDirectory(_settings.OutputDirectory);
+            ApplySettingsToMainUi();
+
+            if (_windowHandle != IntPtr.Zero)
+            {
+                NativeMethods.SetWindowDisplayAffinity(
+                    _windowHandle,
+                    _settings.HideToolbarFromCapture ? NativeMethods.WDA_EXCLUDEFROMCAPTURE : NativeMethods.WDA_NONE);
+            }
+
+            ShowToast("Configurações salvas.");
+        }
+    }
+
+    private void BtnOpenFolder_Click(object sender, RoutedEventArgs e) => OpenFolder(_settings.OutputDirectory);
 
     private void BtnMinimize_Click(object sender, RoutedEventArgs e)
     {
         Hide();
-        _trayIcon?.ShowBalloonTip(1800, "LightRec em segundo plano", "Use Ctrl+Shift+R para gravar ou Ctrl+Shift+S para print.", WinForms.ToolTipIcon.Info);
+        _trayIcon?.ShowBalloonTip(1600, "LightRec em segundo plano", "Ctrl+Shift+R: Gravar | Ctrl+Shift+S: Print", WinForms.ToolTipIcon.Info);
     }
 
     private void BtnClose_Click(object sender, RoutedEventArgs e)
     {
+        if (_settings.MinimizeToTrayOnClose && !_forceExit)
+        {
+            BtnMinimize_Click(sender, e);
+            return;
+        }
         Close();
     }
 
-    private void Window_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
+    private void Window_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ButtonState == MouseButtonState.Pressed) DragMove();
+    }
+
+    private void Window_Closing(object sender, System.ComponentModel.CancelEventArgs e)
     {
         if (_engine.IsRecording)
         {
-            var confirm = System.Windows.MessageBox.Show(
-                "Há uma gravação em andamento. Deseja realmente fechar e descartar?",
-                "LightRec",
-                MessageBoxButton.YesNo,
-                MessageBoxImage.Warning);
-
-            if (confirm != MessageBoxResult.Yes)
+            var r = MessageBox.Show("Existe uma gravação em andamento. Deseja realmente sair?", "LightRec", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+            if (r != MessageBoxResult.Yes)
             {
                 e.Cancel = true;
                 return;
             }
         }
+
+        HideRegionFrame();
+        _recordingToolbar?.Close();
 
         if (_windowHandle != IntPtr.Zero)
         {
@@ -446,19 +583,10 @@ public partial class MainWindow : Window
         }
     }
 
-    private int GetSelectedFps() => CmbFps.SelectedIndex switch
-    {
-        0 => 15,
-        1 => 24,
-        2 => 30,
-        3 => 60,
-        _ => 24
-    };
-
     private void ShowToast(string message, bool isError = false)
     {
         ToastText.Text = message;
-        ToastBorder.BorderBrush = (System.Windows.Media.Brush)FindResource(isError ? "AccentRed" : "AccentGreen");
+        ToastBorder.BorderBrush = (Brush)FindResource(isError ? "AccentRed" : "AccentGreen");
         ToastBorder.Visibility = Visibility.Visible;
 
         _toastTimer.Stop();
@@ -468,12 +596,7 @@ public partial class MainWindow : Window
     private static void OpenFolder(string path)
     {
         Directory.CreateDirectory(path);
-        Process.Start(new ProcessStartInfo
-        {
-            FileName = "explorer.exe",
-            Arguments = $"\"{path}\"",
-            UseShellExecute = true
-        });
+        Process.Start(new ProcessStartInfo { FileName = "explorer.exe", Arguments = $"\"{path}\"", UseShellExecute = true });
     }
 
     private static string FormatFileSize(long bytes)
