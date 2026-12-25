@@ -7,7 +7,7 @@
 
 Gravador de tela e ferramenta de Print Screen gratuita, leve e portátil para **Windows 10 e 11**, projetada para ambientes corporativos. Entrega alta nitidez de texto e interface com o **menor tamanho de arquivo possível**, sem necessidade de licenças pagas ou instalação de runtimes adicionais.
 
----
+-----
 
 ## Principais Recursos
 
@@ -21,7 +21,7 @@ Gravador de tela e ferramenta de Print Screen gratuita, leve e portátil para **
 * **Parada Automática e Lista Integrada:** Temporizador configurável (5 a 60 min) e gaveta interna de gravações e prints recentes.
 * **Deploy Corporativo:** Script **Inno Setup** incluso para gerar instalador compacto (LZMA2) com suporte a instalação silenciosa (`/VERYSILENT`).
 
----
+-----
 
 ## Perfis de Compressão
 
@@ -31,7 +31,7 @@ Gravador de tela e ferramenta de Print Screen gratuita, leve e portátil para **
 | **H.265 Ultra Leve** | `libx265` | `CRF 28` | Menor tamanho possível em disco/envio | ~0,8 a 2,5 MB/min |
 | **H.264 Alta Nitidez** | `libx264` | `CRF 19` | Tutoriais com fontes pequenas e planilhas | ~3 a 7 MB/min |
 
----
+-----
 
 ## Atalhos Globais
 
@@ -43,7 +43,7 @@ Gravador de tela e ferramenta de Print Screen gratuita, leve e portátil para **
 | `Ctrl + Shift + F` | Print Screen tela cheia (salva + copia `Ctrl+V`) |
 | `ESC` | Cancelar seleção de região |
 
----
+-----
 
 ## Estrutura do Projeto
 
