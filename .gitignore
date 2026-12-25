@@ -1,0 +1,69 @@
+# ==========================================
+# Build, Compilação e Publicação (.NET)
+# ==========================================
+bin/
+obj/
+dist/
+out/
+publish/
+packages/
+*.pdb
+*.cache
+*.Build.CppClean.log
+*.tlog
+
+# ==========================================
+# Instaladores (Inno Setup) e Pacotes
+# ==========================================
+setup_out/
+Output/
+dist/
+*_Setup.exe
+*.msi
+*.nupkg
+
+# ==========================================
+# Binários Externos (baixados via setup_ffmpeg.ps1)
+# ==========================================
+tools/
+ffmpeg.exe
+ffprobe.exe
+ffplay.exe
+*.zip
+*.7z
+
+# ==========================================
+# IDEs e Editores (VS Code / Visual Studio)
+# ==========================================
+.vs/
+.vscode/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.DotSettings.user
+
+# ==========================================
+# Testes de Gravação, Prints e Logs Locais
+# ==========================================
+*.mp4
+*.mkv
+*.avi
+*.mov
+*.wav
+*.mp3
+*.gif
+Print_*.png
+Prints/
+*.log
+*.tmp
+*.bak
+
+# ==========================================
+# Configurações Locais e Sistema (Windows)
+# ==========================================
+.env
+settings.json
+Thumbs.db
+Desktop.ini
+$RECYCLE.BIN/
